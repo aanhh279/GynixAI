@@ -1,20 +1,21 @@
 # GynixA.I Android
 
-Kiến trúc: **Kotlin + Jetpack Compose** (giao diện) → **JNI** → **Rust** (`core-rs`: kiểm tra đầu vào, ép HTTPS, không theo redirect) → backend PHP của bạn.
-Đăng nhập bằng `api/user.php` (username + mật khẩu → `session_token`). Token lưu mã hóa bằng Android Keystore; **mật khẩu không được lưu**. `allowBackup=false`.
-Đăng ký: tạm mở trang web `/register.php` (có Turnstile chống bot) trong trình duyệt.
+**Kotlin + Jetpack Compose** (giao diện) → **JNI** → **Rust** (`core-rs`: kiểm tra đầu vào, ép HTTPS, không theo redirect, chat stream) → API PHP trong `Website.zip`.
 
-## Đồng bộ với web
-Lịch sử chat dùng chung với web qua `dongbo.php` có sẵn (bảng `app_sessions` + `app_chat_history`, cùng `session_token`): danh sách, mở lại, xóa, gắn sao. Không cần thêm file PHP cho phần này.
+## Tính năng
+- Đăng nhập / **đăng ký** (có điều khoản), phiên 30 ngày, nhiều thiết bị.
+- **Chat chạy từng chữ (stream)**, markdown rút gọn, khối code có nút sao chép, thử lại khi lỗi.
+- Lịch sử chat **đồng bộ với web** (mở lại, xóa, gắn sao).
+- **Trang cá nhân**: ảnh đại diện, coin, thông báo, nhập key Pro, nâng cấp & nạp tiền (tạo đơn, hủy), API key cá nhân, đổi mật khẩu/email, đăng xuất mọi thiết bị, lịch sử coin.
+- **Quản trị (admin)**: thống kê, người dùng (tìm, lọc, nâng/hạ gói, khóa/mở khóa, cộng/trừ ví, gắn cờ, gửi thông báo, xem hội thoại có lý do + nhật ký, xóa), duyệt đơn thanh toán, thông báo hệ thống, key dùng thử, model AI, key nhà cung cấp, bật/tắt đăng ký, nhật ký quản trị.
 
-## Bước 1 — Máy chủ (bắt buộc)
-App cần phần API phía website. Phần đó nằm trong file **Website.zip** (riêng): tải các file trong thư mục `api/` của nó lên máy chủ theo hướng dẫn `API_APP_ANDROID.md`. Zip Android này KHÔNG chứa code website.
+## Bắt buộc trước khi dùng
+Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `stream_lib.php`, `usernew.php`, `userapi.php`, `adminapi.php`). Chi tiết: `API_APP_ANDROID.md` trong Website.zip. Zip Android này không chứa code website.
 
-## Bước 2 — Build APK
-Đẩy dự án lên GitHub, tab Actions → "Build APK" → tải artifact. Hoặc chạy `./build-rust.sh` rồi mở bằng Android Studio.
+## Build APK
+Đẩy nội dung thư mục này lên GitHub → tab Actions → "Build APK" → tải artifact `GynixA.I-apk`. Hoặc `./build-rust.sh` rồi mở bằng Android Studio.
 
 ## Kiểm thử đã chạy
-- Rust: 17/17 test (đăng nhập, sai mật khẩu, token lạ, fallback `/api/`→`/API/`, phiên hết hạn, thiếu app.php, mất mạng, chặn HTTP/URL xấu, đồng bộ phiên qua dongbo.php).
-- Đối chiếu SQL: mọi cột `app.php` dùng (`users`, `api_session_tokens`) đều có trong `yuqudbdb_gromapp.sql`.
-- PHP: `php -l` sạch; chạy thử 8 tình huống với dữ liệu giả (token đúng/sai/hết hạn, tài khoản bị khóa, model trả phí, action lạ).
-- Kotlin/Gradle **chưa biên dịch** trong môi trường này (không có Android SDK) — cần build 1 lần để xác nhận.
+- Rust: 23 test (đăng nhập/đăng ký, gọi user/admin, chống ghi đè thông tin xác thực, stream SSE, phiên hết hạn/bị khóa, đồng bộ lịch sử, chặn HTTP/URL xấu).
+- API PHP (trong Website.zip): 101 test chạy trên MariaDB với đúng cấu trúc bảng thật.
+- Kotlin: kiểm tra cú pháp bằng kotlinc; **chưa biên dịch đầy đủ** (không có Android SDK ở môi trường dựng) — lần build đầu trên GitHub có thể báo lỗi nhỏ.

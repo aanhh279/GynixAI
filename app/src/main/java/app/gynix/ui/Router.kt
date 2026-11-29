@@ -1,0 +1,29 @@
+package app.gynix.ui
+
+import androidx.compose.runtime.Composable
+import app.gynix.AppViewModel
+
+@Composable
+fun Router(vm: AppViewModel) {
+    val admin = vm.isAdmin
+    when (vm.route) {
+        "profile" -> ProfileScreen(vm)
+        "notifs" -> NotificationsScreen(vm)
+        "apikeys" -> ApiKeysScreen(vm)
+        "upgrade" -> UpgradeScreen(vm)
+        "coinlog" -> CoinLogScreen(vm)
+        "security" -> SecurityScreen(vm)
+        "admin" -> if (admin) AdminHome(vm) else ChatScreen(vm)
+        "admin/users" -> if (admin) AdminUsers(vm) else ChatScreen(vm)
+        "admin/user" -> if (admin) AdminUserDetail(vm) else ChatScreen(vm)
+        "admin/chatview" -> if (admin) AdminChatView(vm) else ChatScreen(vm)
+        "admin/notifs" -> if (admin) AdminNotifs(vm) else ChatScreen(vm)
+        "admin/trial" -> if (admin) AdminTrial(vm) else ChatScreen(vm)
+        "admin/models" -> if (admin) AdminModels(vm) else ChatScreen(vm)
+        "admin/provkeys" -> if (admin) AdminProvKeys(vm) else ChatScreen(vm)
+        "admin/orders" -> if (admin) AdminOrders(vm) else ChatScreen(vm)
+        "admin/settings" -> if (admin) AdminSettings(vm) else ChatScreen(vm)
+        "admin/audit" -> if (admin) AdminAudit(vm) else ChatScreen(vm)
+        else -> ChatScreen(vm)
+    }
+}
