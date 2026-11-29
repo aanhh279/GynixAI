@@ -48,9 +48,14 @@ fun AdminHome(vm: AppViewModel) {
         MenuRow("🧾", "Đơn thanh toán", "Duyệt hoặc từ chối đơn") { vm.go("admin/orders") }
         MenuRow("🔔", "Thông báo", "Gửi tới một người hoặc tất cả") { vm.go("admin/notifs") }
         MenuRow("🎟", "Key dùng thử Pro") { vm.go("admin/trial") }
-        MenuRow("🤖", "Model AI") { vm.go("admin/models") }
+        MenuRow("🪙", "Giá & Coin", "Coin mỗi ngày, giá token, giới hạn") { vm.go("admin/coin") }
+        MenuRow("📦", "Gói thanh toán", "Tạo, sửa, xóa gói Pro / Team") { vm.go("admin/plans") }
+        MenuRow("💳", "Cổng thanh toán", "Ngân hàng, ví điện tử, crypto, link") { vm.go("admin/methods") }
+        MenuRow("🤖", "Model AI", "Bật tắt, giá riêng, nhóm, alias, đồng bộ") { vm.go("admin/models") }
         MenuRow("🔐", "Key nhà cung cấp AI") { vm.go("admin/provkeys") }
-        MenuRow("⚙️", "Cài đặt") { vm.go("admin/settings") }
+        MenuRow("🔌", "API Developer", "Cài đặt và key của người dùng") { vm.go("admin/dev") }
+        MenuRow("👥", "Team", "Danh sách và giải tán team") { vm.go("admin/teams") }
+        MenuRow("⚙️", "Cài đặt khác") { vm.go("admin/settings") }
         MenuRow("📜", "Nhật ký quản trị") { vm.go("admin/audit") }
         Spacer(Modifier.height(16.dp))
     }
@@ -247,6 +252,9 @@ fun AdminNotifs(vm: AppViewModel) {
                         }
                         TextButton({ vm.run({ vm.api.admin("del_notif", jo("notif_id" to n.optInt("id"))) }) { reload() } }) { Text("✕", color = Danger) }
                     }
+                    TextButton({
+                        vm.run({ vm.api.admin("ndel_group", jo("g_title" to n.str("title"), "g_body" to n.str("body"), "g_icon" to n.str("icon"), "g_time" to n.str("created_at").take(16))) }) { reload() }
+                    }) { Text("Xóa cho tất cả người nhận (cùng nội dung)", color = Danger, fontSize = 12.sp) }
                 }
             }
             if (dlg == "send") FormDialog("Gửi thông báo", listOf(Field("target", "Người nhận (tên đăng nhập hoặc __all__)", "__all__"), Field("title", "Tiêu đề"), Field("body", "Nội dung", multiline = true)), "Gửi", { dlg = "" }) { f ->
@@ -292,38 +300,6 @@ fun AdminTrial(vm: AppViewModel) {
         text = { Column(Modifier.horizontalScroll(rememberScrollState())) { made.forEach { Text(it, fontSize = 13.sp) } } },
         confirmButton = { TextButton({ clip.setText(AnnotatedString(made.joinToString("\n"))); vm.say("Đã sao chép tất cả"); made = emptyList() }) { Text("Sao chép tất cả") } }
     )
-}
-
-@Composable
-fun AdminModels(vm: AppViewModel) {
-    var dlg by remember { mutableStateOf(false) }
-    var del by remember { mutableStateOf<JSONObject?>(null) }
-    Page("Model AI", vm::back) {
-        Remote(call = { vm.api.admin("models") }) { d, reload ->
-            GButton("＋  Thêm model", Modifier.fillMaxWidth()) { dlg = true }
-            d.optJSONArray("models").objs().forEach { m ->
-                GCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(m.str("display_name"), fontWeight = FontWeight.SemiBold)
-                            Text("${m.str("provider")} · ${m.str("model_id")}", color = Muted, fontSize = 12.sp)
-                            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Tag(m.str("alias")); Tag(if (m.str("tier") == "paid") "Trả phí" else "Miễn phí", if (m.str("tier") == "paid") Warn else Good)
-                            }
-                        }
-                        Switch(m.optInt("is_active") == 1, { vm.run({ vm.api.admin("ai_toggle_model", jo("id" to m.optInt("id"))) }) { reload() } })
-                    }
-                    TextButton({ del = m }) { Text("Xóa model", color = Danger) }
-                }
-            }
-            if (dlg) FormDialog("Thêm model", listOf(Field("provider", "Nhà cung cấp (openai, gemini, groq...)"), Field("model_id", "ID model"), Field("display_name", "Tên hiển thị"), Field("tier", "Gói (free / paid)", "free"), Field("alias", "Alias (tùy chọn)")), "Thêm", { dlg = false }) { f ->
-                vm.run({ vm.api.admin("ai_add_model", JSONObject().also { o -> f.forEach { (k, v) -> o.put(k, v.trim()) } }) }) { reload() }
-            }
-            del?.let { m -> ConfirmDialog("Xóa model ${m.str("display_name")}?", "Người dùng sẽ không chọn được model này nữa.", "Xóa", true, { del = null }) {
-                vm.run({ vm.api.admin("ai_del_model", jo("id" to m.optInt("id"))) }) { reload() }
-            } }
-        }
-    }
 }
 
 @Composable
@@ -417,7 +393,7 @@ fun AdminSettings(vm: AppViewModel) {
                     Switch(s.str("app_register_open") != "0", { on -> vm.run({ vm.api.admin("set_register_open", jo("open" to (if (on) 1 else 0))) }) { reload() } })
                 }
             }
-            SectionTitle("THÔNG SỐ HỆ THỐNG (chỉ xem — chỉnh sửa giá/coin trên website)")
+            SectionTitle("THÔNG SỐ HỆ THỐNG (chỉ xem — giá/coin chỉnh ở mục Giá & Coin)")
             GCard {
                 val keys = s.keys().asSequence().filter { it != "app_register_open" }.sorted().toList()
                 if (keys.isEmpty()) Text("Không có dữ liệu", color = Muted)

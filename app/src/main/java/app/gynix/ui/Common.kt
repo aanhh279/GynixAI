@@ -181,7 +181,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String = "Đồng ý", d
 
 data class Field(
     val key: String, val label: String, val initial: String = "", val secret: Boolean = false,
-    val multiline: Boolean = false, val number: Boolean = false
+    val multiline: Boolean = false, val number: Boolean = false, val decimal: Boolean = false
 )
 
 @Composable
@@ -195,7 +195,7 @@ fun FormDialog(title: String, fields: List<Field>, submit: String = "Lưu", onDi
                     OutlinedTextField(
                         values[f.key] ?: "", { values[f.key] = it }, label = { Text(f.label) }, singleLine = !f.multiline,
                         visualTransformation = if (f.secret) PasswordVisualTransformation() else VisualTransformation.None,
-                        keyboardOptions = KeyboardOptions(keyboardType = if (f.number) KeyboardType.Number else KeyboardType.Text),
+                        keyboardOptions = KeyboardOptions(keyboardType = if (f.decimal) KeyboardType.Decimal else if (f.number) KeyboardType.Number else KeyboardType.Text),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

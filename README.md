@@ -7,7 +7,7 @@
 - **Chat chạy từng chữ (stream)**, markdown rút gọn, khối code có nút sao chép, thử lại khi lỗi.
 - Lịch sử chat **đồng bộ với web** (mở lại, xóa, gắn sao).
 - **Trang cá nhân**: ảnh đại diện, coin, thông báo, nhập key Pro, nâng cấp & nạp tiền (tạo đơn, hủy), API key cá nhân, đổi mật khẩu/email, đăng xuất mọi thiết bị, lịch sử coin.
-- **Quản trị (admin)**: thống kê, người dùng (tìm, lọc, nâng/hạ gói, khóa/mở khóa, cộng/trừ ví, gắn cờ, gửi thông báo, xem hội thoại có lý do + nhật ký, xóa), duyệt đơn thanh toán, thông báo hệ thống, key dùng thử, model AI, key nhà cung cấp, bật/tắt đăng ký, nhật ký quản trị.
+- **Quản trị (admin)**: thống kê, người dùng (tìm, lọc, nâng/hạ gói, khóa/mở khóa, cộng/trừ ví, gắn cờ, gửi thông báo, xem hội thoại có lý do + nhật ký, xóa), duyệt đơn thanh toán, thông báo hệ thống (xóa theo nhóm), key dùng thử, **giá & coin**, **gói thanh toán (tạo/sửa/xóa)**, **cổng thanh toán (ngân hàng, ví, crypto, link; bí mật luôn được che)**, model AI (giá riêng, đổi nhóm, alias, đồng bộ OpenRouter), key nhà cung cấp, **API Developer** (cài đặt + key người dùng), **Team**, bật/tắt đăng ký, nhật ký quản trị.
 
 ## Bắt buộc trước khi dùng
 Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `stream_lib.php`, `usernew.php`, `userapi.php`, `adminapi.php`). Chi tiết: `API_APP_ANDROID.md` trong Website.zip. Zip Android này không chứa code website.
