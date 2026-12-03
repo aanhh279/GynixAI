@@ -149,7 +149,7 @@ fun AuthScreen(vm: AppViewModel) {
                 )
             }
 
-            Text("GynixA.I Enhanced v19.0.2 · by Gitoder", color = Muted.copy(alpha = .7f), fontSize = 11.sp, modifier = Modifier.padding(top = 18.dp))
+            Text("GynixA.I Android v${appVersion()} · by Gitoder", color = Muted.copy(alpha = .7f), fontSize = 11.sp, modifier = Modifier.padding(top = 18.dp))
         }
     }
 }

@@ -80,6 +80,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
                 "ungdung" -> {
                     PageTitle("Ứng dụng")
+                    SRow("Phiên bản", "GynixA.I Android") { Text("v${appVersion()}", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     SRow("Hiển thị thời gian tin nhắn") { Tog(vm.showTime) { vm.setShowTime(it) } }
                     SRow("Số tin nhắn context", "Số tin nhắn truyền vào mỗi lần gọi AI.") {
                         Segmented(listOf("20" to "20", "30" to "30", "50" to "50"), vm.ctxCount.toString()) { vm.setCtx(it.toInt()) }
@@ -164,4 +165,11 @@ private fun Segmented(options: List<Pair<String, String>>, selected: String, onS
             )
         }
     }
+}
+
+/** Phiên bản app hiện tại (lấy từ versionName trong app/build.gradle.kts — chỉ cần tăng ở đó mỗi lần nâng cấp). */
+@Composable
+fun appVersion(): String {
+    val c = androidx.compose.ui.platform.LocalContext.current
+    return remember { try { c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "" } catch (e: Exception) { "" } }
 }

@@ -30,3 +30,8 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 - Quản trị → **AI chính**: thêm nút **＋ Model Google FREE / PRO** (nhập ID model như `gemini-4-hydrogen`), key chính nhận cả `AIzaSy…` lẫn `AQ.…`.
 - Server (Website v72): Pro dùng model PRO trước, hết lượt thì **tự rơi xuống model FREE dùng chung**; phản hồi/`done` có thêm trường `model` (alias model thực sự đã trả lời).
 - Server bổ sung lệnh admin `teams` (màn Team trước đây gọi nhưng server chưa có).
+
+## Bản v3.1
+- Hiển thị số phiên bản trong app (Cài đặt → Ứng dụng và màn đăng nhập). Mỗi lần nâng cấp: tăng `versionName`/`versionCode` trong `app/build.gradle.kts`.
+- Thông báo hiển thị Markdown (tiêu đề đậm, gạch đầu dòng, xuống dòng).
+- Sửa lỗi biên dịch trùng chữ ký `setAvatar/setUnread/setAutoScroll/setShowTime`.

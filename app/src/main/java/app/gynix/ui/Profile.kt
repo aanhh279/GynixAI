@@ -129,7 +129,7 @@ fun NotificationsScreen(vm: AppViewModel) {
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(n.str("title"), fontWeight = FontWeight.SemiBold)
-                                if (n.str("body").isNotEmpty()) Text(n.str("body"), color = TextMain.copy(alpha = .85f), modifier = Modifier.padding(top = 2.dp))
+                                if (n.str("body").isNotEmpty()) Box(Modifier.padding(top = 4.dp)) { RichText(tidyBody(n.str("body")), TextMain.copy(alpha = .85f)) }
                                 Text(n.str("created_at"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                             }
                             if (n.optInt("is_read") == 0) Tag("Mới", Good)
@@ -326,4 +326,12 @@ fun SecurityScreen(vm: AppViewModel) {
         }
         "all" -> ConfirmDialog("Đăng xuất mọi thiết bị?", "Bạn sẽ phải đăng nhập lại trên tất cả thiết bị, kể cả thiết bị này.", "Đăng xuất", true, { dlg = "" }) { vm.logoutAll() }
     }
+}
+
+/** Thông báo cũ có thể bị mất xuống dòng: tự tách tiêu đề (**1. ...**) và gạch đầu dòng (- ...) để Markdown hiển thị đúng. */
+private fun tidyBody(s: String): String {
+    val t = s.replace("\r", "")
+    if (t.contains('\n')) return t
+    return t.replace(Regex("(?<![\\p{So}\\p{Sk}\\uFE0F])\\s+(?=(?:[\\p{So}\\p{Sk}\\uFE0F]+\\s*)?\\*\\*(?:[IVX]+|\\d+)[.)]\\s)"), "\n\n")
+        .replace(Regex("\\s+-\\s+(?=\\S)"), "\n- ")
 }
