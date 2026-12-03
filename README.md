@@ -35,3 +35,6 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 - Hiển thị số phiên bản trong app (Cài đặt → Ứng dụng và màn đăng nhập). Mỗi lần nâng cấp: tăng `versionName`/`versionCode` trong `app/build.gradle.kts`.
 - Thông báo hiển thị Markdown (tiêu đề đậm, gạch đầu dòng, xuống dòng).
 - Sửa lỗi biên dịch trùng chữ ký `setAvatar/setUnread/setAutoScroll/setShowTime`.
+
+## Bản v3.2
+- Mở lại app không còn phải chờ đồng bộ (cache-sync): danh sách đoạn chat, model, ảnh đại diện, số thông báo được lưu đệm (mã hóa) và hiện ngay; đồng bộ chạy nền, song song, không gọi trùng khi vừa mở app.

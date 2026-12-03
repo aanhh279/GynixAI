@@ -59,9 +59,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var info by mutableStateOf(runCatching { JSONObject(store.profile) }.getOrNull()); private set
     private var infoAt = System.currentTimeMillis()
     var messages by mutableStateOf(if (loggedIn) loadLocal() else listOf<Msg>()); private set
-    var models by mutableStateOf(listOf<ModelItem>()); private set
+    var models by mutableStateOf(if (loggedIn) loadModelsCache() else listOf<ModelItem>()); private set
     var model by mutableStateOf(store.model); private set
-    var convs by mutableStateOf(listOf<Conv>()); private set
+    var convs by mutableStateOf(if (loggedIn) loadConvsCache() else listOf<Conv>()); private set
     var convsLoading by mutableStateOf(false); private set
     var currentId by mutableStateOf(if (loggedIn) store.currentId else ""); private set
     var sending by mutableStateOf(false); private set
@@ -82,8 +82,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var webSearch by mutableStateOf(prefs.webSearch); private set
 
     // ── hồ sơ phụ ──
-    var avatar by mutableStateOf<String?>(null); private set
-    var unread by mutableIntStateOf(0); private set
+    var avatar by mutableStateOf<String?>(if (loggedIn) store.avatarCache.ifEmpty { null } else null); private set
+    var unread by mutableIntStateOf(if (loggedIn) store.unreadCache else 0); private set
 
     // ── cài đặt cục bộ ──
     var autoScroll by mutableStateOf(prefs.autoScroll); private set
@@ -128,7 +128,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         ThemeState.key = prefs.theme
-        if (loggedIn) { viewModelScope.launch { refreshMe(); refreshModels(); loadConvs(); refreshExtras() }; startHeartbeat() }
+        if (loggedIn) {
+            // đã có cache → UI hiện ngay; 4 lệnh đồng bộ chạy song song, ngầm, không chặn giao diện
+            viewModelScope.launch { refreshMe() }
+            viewModelScope.launch { refreshModels() }
+            viewModelScope.launch { loadConvs() }
+            viewModelScope.launch { refreshExtras() }
+            startHeartbeat()
+        }
     }
 
     /** Kiểm tra phiên mỗi 20 giây: tài khoản bị ban khi đang mở app sẽ bị đá ra ngay, không cần chờ thao tác tiếp theo. */
@@ -137,7 +144,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         beat = viewModelScope.launch { while (loggedIn) { delay(20_000); if (!loggedIn) break; refreshMe() } }
     }
     /** Gọi khi app quay lại màn hình (onResume). */
-    fun checkSession() { if (loggedIn) viewModelScope.launch { refreshMe() } }
+    fun checkSession() { if (loggedIn && System.currentTimeMillis() - infoAt > 15_000) viewModelScope.launch { refreshMe() } }
     fun dismissBan() { banned = null }
 
     fun say(msg: String) { if (msg.isNotBlank()) toast = msg }
@@ -244,25 +251,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Ảnh đại diện + số thông báo chưa đọc (chấm đỏ trên chuông). */
     suspend fun refreshExtras() {
         val a = api.user("me", JSONObject().put("avatar", true))
-        if (a.optBoolean("ok")) avatar = a.optString("avatar_url").ifEmpty { null }
+        if (a.optBoolean("ok")) { avatar = a.optString("avatar_url").ifEmpty { null }; saveAvatarCache() }
         val n = api.user("notifications")
-        if (n.optBoolean("ok")) unread = n.optInt("unread")
+        if (n.optBoolean("ok")) { unread = n.optInt("unread"); store.unreadCache = unread }
     }
     /** Tải lại ảnh đại diện (an toàn khi gọi nhiều lần: chỉ cập nhật nếu server trả khác). */
     suspend fun refreshAvatar() {
         if (!loggedIn) return
         val a = api.user("me", JSONObject().put("avatar", true))
-        if (a.optBoolean("ok")) { val u = a.optString("avatar_url").ifEmpty { null }; if (u != avatar) avatar = u }
+        if (a.optBoolean("ok")) { val u = a.optString("avatar_url").ifEmpty { null }; if (u != avatar) { avatar = u; saveAvatarCache() } }
     }
-    @JvmName("jssetAvatar") fun setAvatar(dataUri: String?) { avatar = dataUri }
-    @JvmName("jssetUnread") fun setUnread(n: Int) { unread = n }
+    @JvmName("jssetAvatar") fun setAvatar(dataUri: String?) { avatar = dataUri; saveAvatarCache() }
+    @JvmName("jssetUnread") fun setUnread(n: Int) { unread = n; store.unreadCache = n }
 
     private suspend fun refreshModels() {
         val r = api.user("models")
-        if (!r.optBoolean("ok")) { error = r.optString("message"); return }
+        if (!r.optBoolean("ok")) { if (models.isEmpty()) error = r.optString("message"); return }
         models = r.optJSONArray("data").objs().map {
             ModelItem(it.optString("id"), it.optString("name", it.optString("id")), it.optBoolean("available", true), it.optBoolean("default"))
         }.filter { it.id.isNotEmpty() }
+        saveModelsCache()
         // chưa chọn / model đã lưu không còn dùng được → model chính do admin đặt trên server (rồi mới tới model đầu tiên dùng được)
         if (models.none { it.id == model && it.available }) selectModel((models.firstOrNull { it.isDefault && it.available } ?: models.firstOrNull { it.available })?.id ?: "")
     }
@@ -273,13 +281,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ── lịch sử chat đồng bộ với web (dongbo.php) ──
     fun reloadConvs() { viewModelScope.launch { loadConvs() } }
     private suspend fun loadConvs() {
-        convsLoading = true
+        convsLoading = convs.isEmpty()   // đã có cache thì đồng bộ ngầm, không hiện vòng xoay
         val r = api.raw { RustCore.sessions(SERVER, store.username, store.token) }
         convsLoading = false
         if (!r.optBoolean("ok")) return
         convs = r.optJSONArray("sessions").objs().map {
             Conv(it.optString("id"), it.optString("title", "Đoạn chat").unesc(), it.optBoolean("starred"), it.optInt("message_count"), parseTs(it.optString("timestamp")))
         }.filter { it.id.isNotEmpty() }.sortedByDescending { it.starred }
+        saveConvsCache()
+    }
+
+    private fun saveAvatarCache() { store.avatarCache = avatar?.takeIf { it.length < 400_000 } ?: "" }
+    private fun loadModelsCache(): List<ModelItem> = runCatching {
+        JSONArray(store.modelsCache).objs().map { ModelItem(it.optString("id"), it.optString("name"), it.optBoolean("a", true), it.optBoolean("d")) }.filter { it.id.isNotEmpty() }
+    }.getOrDefault(emptyList())
+    private fun saveModelsCache() {
+        store.modelsCache = JSONArray().also { a -> models.forEach { a.put(jo("id" to it.id, "name" to it.name, "a" to it.available, "d" to it.isDefault)) } }.toString()
+    }
+    private fun loadConvsCache(): List<Conv> = runCatching {
+        JSONArray(store.convsCache).objs().map { Conv(it.optString("id"), it.optString("title"), it.optBoolean("s"), it.optInt("n"), it.optLong("t")) }.filter { it.id.isNotEmpty() }
+    }.getOrDefault(emptyList())
+    private fun saveConvsCache() {
+        store.convsCache = JSONArray().also { a -> convs.forEach { a.put(jo("id" to it.id, "title" to it.title, "s" to it.starred, "n" to it.count, "t" to it.ts)) } }.toString()
     }
 
     fun newChat() {
