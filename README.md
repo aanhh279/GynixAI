@@ -7,7 +7,13 @@
 - **Chat chạy từng chữ (stream)**, markdown rút gọn, khối code có nút sao chép, thử lại khi lỗi.
 - Lịch sử chat **đồng bộ với web** (mở lại, xóa, gắn sao).
 - **Trang cá nhân**: ảnh đại diện, coin, thông báo, nhập key Pro, nâng cấp & nạp tiền (tạo đơn, hủy), API key cá nhân, đổi mật khẩu/email, đăng xuất mọi thiết bị, lịch sử coin.
-- **Quản trị (admin)**: thống kê, người dùng (tìm, lọc, nâng/hạ gói, khóa/mở khóa, cộng/trừ ví, gắn cờ, gửi thông báo, xem hội thoại có lý do + nhật ký, xóa), duyệt đơn thanh toán, thông báo hệ thống, key dùng thử, model AI, key nhà cung cấp, bật/tắt đăng ký, nhật ký quản trị.
+- **Quản trị (admin)**: thống kê, người dùng (tìm, lọc, nâng/hạ gói, khóa/mở khóa, cộng/trừ ví, gắn cờ, gửi thông báo, xem hội thoại có lý do + nhật ký, xóa), duyệt đơn thanh toán, thông báo hệ thống (xóa theo nhóm), key dùng thử, **giá & coin**, **gói thanh toán (tạo/sửa/xóa)**, **cổng thanh toán (ngân hàng, ví, crypto, link; bí mật luôn được che)**, model AI (giá riêng, đổi nhóm, alias, đồng bộ OpenRouter), key nhà cung cấp, **API Developer** (cài đặt + key người dùng), **Team**, bật/tắt đăng ký, nhật ký quản trị.
+
+## Giao diện giống website (bản v2)
+- Bảng màu **đen + đỏ** lấy nguyên từ CSS web (`--bg #050304`, `--acc #ff2d3d`…), có đủ 3 giao diện **Tối / Sáng / Hacker** (Cài đặt → Chung).
+- Màn đăng nhập, sidebar (rộng 84%, nút "Đoạn chat mới" dạng viên thuốc, thẻ người dùng + menu), thanh trên (Nâng cấp, chuông), màn chào (lời chào + chip gợi ý + ô nhập ghim đáy), ô nhập một khung bo tròn với nút **Web** / **Đính kèm** / gửi tròn ↔ dừng, bong bóng tin nhắn bo 20, nút Sao chép / Chỉnh sửa / Tạo lại, khối code, bảng markdown, khung "Hết coin".
+- Chức năng thêm cho khớp web: tìm web (DuckDuckGo, tự bật theo từ khóa), đính kèm tệp văn bản/code, Dừng, Chỉnh sửa, Tạo lại, Đổi tên / Ghim / Xuất / Xóa đoạn chat, tìm đoạn chat, Cài đặt 7 tab, chấm đỏ thông báo, avatar.
+- Chưa có (cần API phía server): đính kèm **ảnh**, tạo ảnh AI, đăng nhập Discord, quên mật khẩu OTP trong app, công thức LaTeX.
 
 ## Bắt buộc trước khi dùng
 Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `stream_lib.php`, `usernew.php`, `userapi.php`, `adminapi.php`). Chi tiết: `API_APP_ANDROID.md` trong Website.zip. Zip Android này không chứa code website.
@@ -19,3 +25,8 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 - Rust: 23 test (đăng nhập/đăng ký, gọi user/admin, chống ghi đè thông tin xác thực, stream SSE, phiên hết hạn/bị khóa, đồng bộ lịch sử, chặn HTTP/URL xấu).
 - API PHP (trong Website.zip): 101 test chạy trên MariaDB với đúng cấu trúc bảng thật.
 - Kotlin: kiểm tra cú pháp bằng kotlinc; **chưa biên dịch đầy đủ** (không có Android SDK ở môi trường dựng) — lần build đầu trên GitHub có thể báo lỗi nhỏ.
+
+## Bản v3 (Gemini 4 Hydrogen)
+- Quản trị → **AI chính**: thêm nút **＋ Model Google FREE / PRO** (nhập ID model như `gemini-4-hydrogen`), key chính nhận cả `AIzaSy…` lẫn `AQ.…`.
+- Server (Website v72): Pro dùng model PRO trước, hết lượt thì **tự rơi xuống model FREE dùng chung**; phản hồi/`done` có thêm trường `model` (alias model thực sự đã trả lời).
+- Server bổ sung lệnh admin `teams` (màn Team trước đây gọi nhưng server chưa có).

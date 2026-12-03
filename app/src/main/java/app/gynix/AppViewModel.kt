@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,8 +12,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.gynix.core.RustCore
 import app.gynix.core.StreamListener
+import app.gynix.data.Prefs
 import app.gynix.data.SecureStore
+import app.gynix.data.WebSearch
+import app.gynix.ui.ThemeState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -20,36 +26,77 @@ import org.json.JSONObject
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
-data class Msg(val role: String, val text: String, val isError: Boolean = false, val coins: Double = -1.0)
-data class ModelItem(val id: String, val name: String, val available: Boolean)
-data class Conv(val id: String, val title: String, val starred: Boolean, val count: Int)
+/** Tệp văn bản đính kèm (giống web: .txt .py .js … đọc nội dung, tối đa 8000 ký tự được gửi). */
+data class Attach(val name: String, val ext: String, val data: String)
+
+data class Msg(
+    val role: String, val text: String, val isError: Boolean = false, val coins: Double = -1.0,
+    val files: List<Pair<String, String>> = emptyList(), val time: Long = 0L,
+    /** Nội dung thực sự gửi cho AI (đã nối kết quả web + file). Chỉ giữ trong RAM để "Tạo lại". */
+    val apiText: String? = null
+)
+data class ModelItem(val id: String, val name: String, val available: Boolean, val isDefault: Boolean = false)
+data class Conv(val id: String, val title: String, val starred: Boolean, val count: Int, val ts: Long = 0L)
+
+/** Server trả ISO-8601 ("2026-11-28T10:00:00+07:00") hoặc "2026-11-28 10:00:00" → mili giây (0 nếu không đọc được). */
+private fun parseTs(s: String): Long {
+    if (s.isBlank()) return 0L
+    runCatching { return java.time.OffsetDateTime.parse(s).toInstant().toEpochMilli() }
+    runCatching { return java.time.LocalDateTime.parse(s.trim().replace(' ', 'T')).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
+    return 0L
+}
 
 /** Máy chủ lưu tiêu đề đã escape HTML (htmlspecialchars) → trả về chữ thường. */
 private fun String.unesc() = replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#039;", "'").replace("&amp;", "&")
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SecureStore(app)
+    val prefs = Prefs(app)
     private val main = Handler(Looper.getMainLooper())
-    val api = Api(store) { msg -> forceLogout(msg) }
+    val api = Api(store) { code, msg -> forceLogout(code, msg) }
 
     var loggedIn by mutableStateOf(store.token.isNotEmpty() && store.username.isNotEmpty()); private set
     var info by mutableStateOf(runCatching { JSONObject(store.profile) }.getOrNull()); private set
+    private var infoAt = System.currentTimeMillis()
     var messages by mutableStateOf(if (loggedIn) loadLocal() else listOf<Msg>()); private set
     var models by mutableStateOf(listOf<ModelItem>()); private set
     var model by mutableStateOf(store.model); private set
     var convs by mutableStateOf(listOf<Conv>()); private set
+    var convsLoading by mutableStateOf(false); private set
     var currentId by mutableStateOf(if (loggedIn) store.currentId else ""); private set
     var sending by mutableStateOf(false); private set
     var streamText by mutableStateOf(""); private set
+    var loaderLabel by mutableStateOf(""); private set
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
+    /** Lý do bị khóa (khác null = vừa bị đá ra vì tài khoản bị ban/vô hiệu hóa). */
+    var banned by mutableStateOf<String?>(null); private set
+    private var beat: Job? = null
     var toast by mutableStateOf<String?>(null); private set
+
+    // ── ô nhập + đính kèm + chỉnh sửa ──
+    var draft by mutableStateOf("")
+    var attachments by mutableStateOf(listOf<Attach>()); private set
+    var editingIndex by mutableStateOf<Int?>(null); private set
+    private var editBackup: List<Msg>? = null
+    var webSearch by mutableStateOf(prefs.webSearch); private set
+
+    // ── hồ sơ phụ ──
+    var avatar by mutableStateOf<String?>(null); private set
+    var unread by mutableIntStateOf(0); private set
+
+    // ── cài đặt cục bộ ──
+    var autoScroll by mutableStateOf(prefs.autoScroll); private set
+    var ctxCount by mutableStateOf(prefs.ctxCount); private set
+    var showTime by mutableStateOf(prefs.showTime); private set
+    var settingsTab by mutableStateOf("chung"); private set
 
     // ── điều hướng (ngăn xếp tuyến) ──
     val stack = mutableStateListOf("chat")
     val route: String get() = stack.last()
     fun go(r: String) { if (stack.last() != r) stack.add(r) }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun openSettings(tab: String = "chung") { settingsTab = tab; go("settings") }
 
     // ── dữ liệu truyền giữa các màn admin ──
     var adminTarget by mutableStateOf(""); private set
@@ -61,7 +108,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val isAdmin: Boolean get() = info?.optBoolean("is_admin") == true
     val isPro: Boolean get() = info?.optBoolean("is_pro") == true
 
-    init { if (loggedIn) viewModelScope.launch { refreshMe(); refreshModels(); loadConvs() } }
+    /** Hết coin (giống _twDepleted của web: Pro thì không chặn). */
+    val depleted: Boolean
+        get() {
+            if (isPro) return false
+            val c = info?.optJSONObject("coins") ?: return false
+            if (c.optBoolean("unlimited")) return false
+            val lim = c.optDouble("tokens_limit", 0.0)
+            return lim > 0 && c.optDouble("tokens_used", 0.0) >= lim
+        }
+    val coinsLimit: Long get() = info?.optJSONObject("coins")?.optDouble("tokens_limit", 0.0)?.toLong() ?: 0L
+
+    /** Giây còn lại đến lúc coin được làm mới (đã trừ thời gian trôi qua từ lần tải gần nhất). */
+    fun coinsResetLeft(): Long {
+        val c = info?.optJSONObject("coins") ?: return 0L
+        if (c.isNull("coins_reset_in_sec")) return 0L
+        return (c.optLong("coins_reset_in_sec") - (System.currentTimeMillis() - infoAt) / 1000).coerceAtLeast(0L)
+    }
+
+    init {
+        ThemeState.key = prefs.theme
+        if (loggedIn) { viewModelScope.launch { refreshMe(); refreshModels(); loadConvs(); refreshExtras() }; startHeartbeat() }
+    }
+
+    /** Kiểm tra phiên mỗi 20 giây: tài khoản bị ban khi đang mở app sẽ bị đá ra ngay, không cần chờ thao tác tiếp theo. */
+    private fun startHeartbeat() {
+        beat?.cancel()
+        beat = viewModelScope.launch { while (loggedIn) { delay(20_000); if (!loggedIn) break; refreshMe() } }
+    }
+    /** Gọi khi app quay lại màn hình (onResume). */
+    fun checkSession() { if (loggedIn) viewModelScope.launch { refreshMe() } }
+    fun dismissBan() { banned = null }
 
     fun say(msg: String) { if (msg.isNotBlank()) toast = msg }
     fun clearToast() { toast = null }
@@ -74,17 +151,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ── cài đặt ──
+    fun setTheme(k: String) { ThemeState.key = k; prefs.theme = k }
+    fun setAutoScroll(v: Boolean) { autoScroll = v; prefs.autoScroll = v }
+    fun setCtx(n: Int) { ctxCount = n; prefs.ctxCount = n }
+    fun setShowTime(v: Boolean) { showTime = v; prefs.showTime = v }
+    fun toggleWeb() { webSearch = !webSearch; prefs.webSearch = webSearch; say(if (webSearch) "🌐 Web Search bật" else "Web Search tắt") }
+
     // ── lưu cục bộ (mã hóa) để mở lại app vẫn còn cuộc trò chuyện đang dở ──
     private fun saveLocal() {
         store.currentId = currentId
         store.history = JSONArray().also { a ->
-            messages.takeLast(100).forEach { a.put(JSONObject().put("r", it.role).put("t", it.text).put("e", it.isError).put("c", it.coins)) }
+            messages.takeLast(100).forEach {
+                a.put(JSONObject().put("r", it.role).put("t", it.text).put("e", it.isError).put("c", it.coins).put("ts", it.time)
+                    .put("f", JSONArray().also { fa -> it.files.forEach { f -> fa.put(JSONObject().put("n", f.first).put("x", f.second)) } }))
+            }
         }.toString()
     }
 
     private fun loadLocal(): List<Msg> = runCatching {
         val a = JSONArray(store.history)
-        (0 until a.length()).map { val o = a.getJSONObject(it); Msg(o.getString("r"), o.getString("t"), o.optBoolean("e"), o.optDouble("c", -1.0)) }
+        (0 until a.length()).map {
+            val o = a.getJSONObject(it)
+            val fa = o.optJSONArray("f")
+            Msg(o.getString("r"), o.getString("t"), o.optBoolean("e"), o.optDouble("c", -1.0),
+                (0 until (fa?.length() ?: 0)).map { i -> fa!!.getJSONObject(i).let { f -> f.optString("n") to f.optString("x") } }, o.optLong("ts", 0L))
+        }
     }.getOrDefault(emptyList())
 
     // ── đăng nhập / đăng ký / đăng xuất ──
@@ -95,7 +187,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun auth(typed: String, block: () -> String) {
         if (busy) return
         viewModelScope.launch {
-            busy = true; error = null
+            busy = true; error = null; banned = null
             val r = withContext(Dispatchers.IO) {
                 runCatching { JSONObject(block()) }.getOrElse { JSONObject().put("ok", false).put("message", "Lỗi nội bộ, thử lại") }
             }
@@ -105,22 +197,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 store.username = u?.optString("username").orEmpty().ifEmpty { typed.trim() }
                 store.token = r.optString("token")
                 messages = emptyList(); currentId = ""; convs = emptyList(); saveLocal()
-                info = u; store.profile = u?.toString() ?: ""
+                info = u; infoAt = System.currentTimeMillis(); store.profile = u?.toString() ?: ""
                 stack.clear(); stack.add("chat"); loggedIn = true
-                refreshMe(); refreshModels(); loadConvs()
+                startHeartbeat(); refreshMe(); refreshModels(); loadConvs(); refreshExtras()
             } else error = r.optString("message", "Không thực hiện được, thử lại")
             busy = false
         }
     }
 
     private fun clearSession() {
+        beat?.cancel(); beat = null
+        reqId++
         main.removeCallbacksAndMessages(null)
         store.clear(); loggedIn = false; messages = emptyList(); models = emptyList(); convs = emptyList()
-        currentId = ""; info = null; model = ""; streamText = ""; sending = false
+        currentId = ""; info = null; model = ""; streamText = ""; sending = false; draft = ""; attachments = emptyList()
+        editingIndex = null; editBackup = null; avatar = null; unread = 0
         stack.clear(); stack.add("chat")
     }
 
-    private fun forceLogout(msg: String) { clearSession(); error = msg }
+    private fun forceLogout(code: String, msg: String) {
+        val ban = code == "account_banned" || code == "account_disabled"
+        clearSession()
+        if (ban) { banned = msg; error = null } else error = msg
+    }
 
     fun logout() {
         val (u, t) = store.username to store.token
@@ -136,44 +235,74 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ── hồ sơ / model ──
-    fun reloadMe() { viewModelScope.launch { refreshMe() } }
+    fun reloadMe() { viewModelScope.launch { refreshMe(); refreshExtras() } }
     suspend fun refreshMe() {
         val r = api.user("me")
-        if (r.optBoolean("ok")) { info = r.optJSONObject("user_info"); store.profile = info?.toString() ?: "" }
+        if (r.optBoolean("ok")) { info = r.optJSONObject("user_info"); infoAt = System.currentTimeMillis(); store.profile = info?.toString() ?: "" }
     }
+
+    /** Ảnh đại diện + số thông báo chưa đọc (chấm đỏ trên chuông). */
+    suspend fun refreshExtras() {
+        val a = api.user("me", JSONObject().put("avatar", true))
+        if (a.optBoolean("ok")) avatar = a.optString("avatar_url").ifEmpty { null }
+        val n = api.user("notifications")
+        if (n.optBoolean("ok")) unread = n.optInt("unread")
+    }
+    /** Tải lại ảnh đại diện (an toàn khi gọi nhiều lần: chỉ cập nhật nếu server trả khác). */
+    suspend fun refreshAvatar() {
+        if (!loggedIn) return
+        val a = api.user("me", JSONObject().put("avatar", true))
+        if (a.optBoolean("ok")) { val u = a.optString("avatar_url").ifEmpty { null }; if (u != avatar) avatar = u }
+    }
+    fun setAvatar(dataUri: String?) { avatar = dataUri }
+    fun setUnread(n: Int) { unread = n }
 
     private suspend fun refreshModels() {
         val r = api.user("models")
         if (!r.optBoolean("ok")) { error = r.optString("message"); return }
         models = r.optJSONArray("data").objs().map {
-            ModelItem(it.optString("id"), it.optString("name", it.optString("id")), it.optBoolean("available", true))
+            ModelItem(it.optString("id"), it.optString("name", it.optString("id")), it.optBoolean("available", true), it.optBoolean("default"))
         }.filter { it.id.isNotEmpty() }
-        if (models.none { it.id == model && it.available }) selectModel(models.firstOrNull { it.available }?.id ?: "")
+        // chưa chọn / model đã lưu không còn dùng được → model chính do admin đặt trên server (rồi mới tới model đầu tiên dùng được)
+        if (models.none { it.id == model && it.available }) selectModel((models.firstOrNull { it.isDefault && it.available } ?: models.firstOrNull { it.available })?.id ?: "")
     }
 
     fun selectModel(id: String) { model = id; store.model = id }
     fun dismissError() { error = null }
 
     // ── lịch sử chat đồng bộ với web (dongbo.php) ──
+    fun reloadConvs() { viewModelScope.launch { loadConvs() } }
     private suspend fun loadConvs() {
+        convsLoading = true
         val r = api.raw { RustCore.sessions(SERVER, store.username, store.token) }
+        convsLoading = false
         if (!r.optBoolean("ok")) return
         convs = r.optJSONArray("sessions").objs().map {
-            Conv(it.optString("id"), it.optString("title", "Đoạn chat").unesc(), it.optBoolean("starred"), it.optInt("message_count"))
+            Conv(it.optString("id"), it.optString("title", "Đoạn chat").unesc(), it.optBoolean("starred"), it.optInt("message_count"), parseTs(it.optString("timestamp")))
         }.filter { it.id.isNotEmpty() }.sortedByDescending { it.starred }
     }
 
-    fun newChat() { if (!sending) { messages = emptyList(); currentId = ""; error = null; saveLocal() } }
+    fun newChat() {
+        if (sending) return
+        messages = emptyList(); currentId = ""; error = null; draft = ""; attachments = emptyList()
+        editingIndex = null; editBackup = null; saveLocal()
+    }
 
     fun openConv(id: String) {
         if (sending || id == currentId) return
         viewModelScope.launch {
-            error = null
+            error = null; editingIndex = null; editBackup = null
             val r = api.raw { RustCore.sessionData(SERVER, store.username, store.token, id) }
             if (!r.optBoolean("ok")) { say(r.optString("message")); return@launch }
             messages = r.optJSONArray("history").objs()
                 .filter { it.optString("role") in listOf("user", "assistant") && it.optString("content").isNotBlank() }
-                .map { Msg(it.optString("role"), it.optString("content"), false, it.optJSONObject("metadata")?.optDouble("coins", -1.0) ?: -1.0) }
+                .map {
+                    val md = it.optJSONObject("metadata")
+                    val fa = md?.optJSONArray("files")
+                    Msg(it.optString("role"), it.optString("content"), false, md?.optDouble("coins", -1.0) ?: -1.0,
+                        (0 until (fa?.length() ?: 0)).map { i -> fa!!.optJSONObject(i).let { f -> f.optString("name") to f.optString("ext") } },
+                        runCatching { Instant.parse(it.optString("timestamp")).toEpochMilli() }.getOrDefault(0L))
+                }
             currentId = id; saveLocal()
         }
     }
@@ -185,24 +314,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun toggleStar(c: Conv) {
+    /** Cài đặt → Dữ liệu → "Xóa tất cả đoạn chat". */
+    fun deleteAllConvs() {
         viewModelScope.launch {
-            val hist = if (c.id == currentId) historyJson() else {
-                val d = api.raw { RustCore.sessionData(SERVER, store.username, store.token, c.id) }
-                if (!d.optBoolean("ok")) { say(d.optString("message")); return@launch }
-                (d.optJSONArray("history") ?: JSONArray()).toString()
+            var fail = 0
+            for (c in convs.toList()) {
+                val r = api.raw { RustCore.deleteSession(SERVER, store.username, store.token, c.id) }
+                if (!r.optBoolean("ok")) fail++
             }
-            val r = api.raw { RustCore.saveSession(SERVER, store.username, store.token, c.id, c.title, !c.starred, hist) }
-            if (r.optBoolean("ok")) convs = convs.map { if (it.id == c.id) it.copy(starred = !c.starred) else it }.sortedByDescending { it.starred }
+            loadConvs(); newChat()
+            say(if (fail == 0) "Đã xóa tất cả đoạn chat" else "Có $fail đoạn chat chưa xóa được")
+        }
+    }
+
+    private suspend fun histFor(c: Conv): String? {
+        if (c.id == currentId) return historyJson()
+        val d = api.raw { RustCore.sessionData(SERVER, store.username, store.token, c.id) }
+        if (!d.optBoolean("ok")) { say(d.optString("message")); return null }
+        return (d.optJSONArray("history") ?: JSONArray()).toString()
+    }
+
+    private fun updateConv(c: Conv, title: String, starred: Boolean) {
+        viewModelScope.launch {
+            val hist = histFor(c) ?: return@launch
+            val r = api.raw { RustCore.saveSession(SERVER, store.username, store.token, c.id, title, starred, hist) }
+            if (r.optBoolean("ok")) convs = convs.map { if (it.id == c.id) it.copy(title = title, starred = starred) else it }.sortedByDescending { it.starred }
             else say(r.optString("message"))
         }
     }
 
+    fun toggleStar(c: Conv) = updateConv(c, c.title, !c.starred)
+    fun renameConv(c: Conv, title: String) { val t = title.trim().take(80); if (t.isNotEmpty()) updateConv(c, t, c.starred) }
+
+    /** "Xuất / Export": dựng văn bản cuộc trò chuyện để chia sẻ. */
+    fun exportConv(c: Conv, done: (String) -> Unit) {
+        viewModelScope.launch {
+            val d = api.raw { RustCore.sessionData(SERVER, store.username, store.token, c.id) }
+            if (!d.optBoolean("ok")) { say(d.optString("message")); return@launch }
+            val sb = StringBuilder("# ${c.title}\n\n")
+            d.optJSONArray("history").objs().forEach {
+                val who = if (it.optString("role") == "user") "Bạn" else "GynixA.I"
+                if (it.optString("content").isNotBlank()) sb.append("**$who:**\n${it.optString("content")}\n\n")
+            }
+            done(sb.toString())
+        }
+    }
+
     private fun historyJson(): String = JSONArray().also { a ->
-        val now = Instant.now().toString()
+        val now = Instant.now()
         messages.filter { !it.isError }.forEach {
-            a.put(JSONObject().put("role", it.role).put("content", it.text).put("timestamp", now)
-                .put("metadata", JSONObject().apply { if (it.coins >= 0) put("coins", it.coins) }))
+            val md = JSONObject().apply {
+                if (it.coins >= 0) put("coins", it.coins)
+                if (it.files.isNotEmpty()) put("files", JSONArray().also { fa -> it.files.forEach { f -> fa.put(JSONObject().put("name", f.first).put("ext", f.second)) } })
+            }
+            a.put(JSONObject().put("role", it.role).put("content", it.text)
+                .put("timestamp", if (it.time > 0) Instant.ofEpochMilli(it.time).toString() else now.toString()).put("metadata", md))
         }
     }.toString()
 
@@ -213,58 +379,129 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (currentId.isEmpty()) { currentId = newId(); store.currentId = currentId }
         val id = currentId
         val existing = convs.firstOrNull { it.id == id }
-        val title = existing?.title ?: (messages.firstOrNull { it.role == "user" }?.text ?: "Đoạn chat").replace(Regex("\\s+"), " ").take(50)
+        val title = existing?.title ?: (messages.firstOrNull { it.role == "user" }?.text?.ifBlank { null } ?: "Đoạn chat").replace(Regex("\\s+"), " ").take(50)
         val hist = historyJson()
         val r = api.raw { RustCore.saveSession(SERVER, store.username, store.token, id, title, existing?.starred == true, hist) }
         if (r.optBoolean("ok")) {
-            val c = Conv(id, title, existing?.starred == true, messages.count { !it.isError })
+            val c = Conv(id, title, existing?.starred == true, messages.count { !it.isError }, System.currentTimeMillis())
             convs = (listOf(c) + convs.filter { it.id != id }).sortedByDescending { it.starred }
         }
         // lỗi mạng khi đồng bộ: bỏ qua, lần gửi sau sẽ đồng bộ lại toàn bộ
     }
 
+    // ── đính kèm ──
+    fun addAttachment(a: Attach) { if (attachments.size < 5) attachments = attachments + a else say("Tối đa 5 tệp đính kèm") }
+    fun removeAttachment(i: Int) { attachments = attachments.filterIndexed { idx, _ -> idx != i } }
+
+    // ── chỉnh sửa tin nhắn người dùng (giống web: xóa tin này + các tin sau, đưa nội dung lên ô nhập) ──
+    fun startEdit(idx: Int) {
+        if (sending) { say("Đang tạo phản hồi — hãy bấm Dừng trước khi chỉnh sửa"); return }
+        val m = messages.getOrNull(idx) ?: return
+        editBackup = messages; editingIndex = idx; messages = messages.take(idx); draft = m.text
+    }
+    fun cancelEdit() { editBackup?.let { messages = it }; editBackup = null; editingIndex = null; draft = "" }
+
     // ── gửi tin nhắn (stream: chữ hiện dần) ──
-    fun send(text: String) {
-        val t = text.trim()
-        if (t.isEmpty() || sending || model.isEmpty()) return
-        messages = messages + Msg("user", t); saveLocal()
+    private var reqId = 0
+    private var pendingFiles: List<Attach> = emptyList()
+    private val streamBuf = StringBuilder()
+
+    fun send() {
+        val t = draft.trim()
+        val files = attachments
+        if ((t.isEmpty() && files.isEmpty()) || sending || model.isEmpty()) return
+        if (depleted) { say("Hết coin — nâng cấp Pro hoặc nhập key để tiếp tục"); return }
+        draft = ""; attachments = emptyList(); editingIndex = null; editBackup = null
+        pendingFiles = files
+        messages = messages + Msg("user", t, files = files.map { it.name to it.ext }, time = System.currentTimeMillis()); saveLocal()
         request()
     }
+
+    fun sendText(text: String) { draft = text; send() }
 
     fun retry() {
         if (sending || messages.lastOrNull()?.isError != true) return
         messages = messages.dropLast(1); request()
     }
 
+    /** "Tạo lại" một câu trả lời: bỏ nó (và mọi tin sau) rồi hỏi lại từ tin người dùng liền trước. */
+    fun regenerate(idx: Int) {
+        if (sending) { say("Đang tạo phản hồi — hãy bấm Dừng trước"); return }
+        if (messages.getOrNull(idx)?.role != "assistant") return
+        messages = messages.take(idx); saveLocal(); request()
+    }
+
+    /** Nút Dừng: ngừng hiển thị ngay, giữ phần chữ đã nhận (như web). */
+    fun stop() {
+        if (!sending) return
+        reqId++
+        main.removeCallbacksAndMessages(null)
+        val partial = synchronized(streamBuf) { streamBuf.toString() }
+        messages = messages + Msg("assistant", partial.ifBlank { "⏹ Đã dừng tạo phản hồi." }, time = System.currentTimeMillis())
+        streamText = ""; sending = false; loaderLabel = ""; saveLocal()
+        viewModelScope.launch { pushCurrent(); saveLocal() }
+    }
+
     private fun request() {
         if (model.isEmpty() || messages.none { !it.isError && it.role == "user" }) return
-        sending = true; error = null; streamText = ""
-        val ctx = JSONArray().also { a ->
-            messages.filter { !it.isError }.takeLast(30).forEach { a.put(JSONObject().put("role", it.role).put("content", it.text)) }
-        }.toString()
+        val myId = ++reqId
+        sending = true; error = null; streamText = ""; loaderLabel = ""
+        synchronized(streamBuf) { streamBuf.setLength(0) }
         val m = model
-        val sb = StringBuilder()
+        val ctxN = ctxCount
         val pending = AtomicBoolean(false)
         val listener = StreamListener { d ->
-            synchronized(sb) { sb.append(d) }
+            if (myId != reqId) return@StreamListener
+            synchronized(streamBuf) { streamBuf.append(d) }
             if (pending.compareAndSet(false, true)) main.postDelayed({
                 pending.set(false)
-                if (sending) streamText = synchronized(sb) { sb.toString() }
+                if (sending && myId == reqId) streamText = synchronized(streamBuf) { streamBuf.toString() }
             }, 50)
         }
         viewModelScope.launch {
+            val lastIdx = messages.indexOfLast { !it.isError && it.role == "user" }
+            val last = messages[lastIdx]
+            var apiText = last.apiText
+            if (apiText == null) {
+                // 1) tìm web (nút Web bật, hoặc câu hỏi có từ khóa thời sự — giống web)
+                var t = last.text
+                if (webSearch || WebSearch.looksTimeSensitive(last.text)) {
+                    loaderLabel = "Đang tìm kiếm trên web..."
+                    val ws = WebSearch.search(last.text)
+                    if (ws.isNotEmpty()) t += "\n\n" + ws
+                    loaderLabel = ""
+                }
+                // 2) file văn bản đính kèm (tối đa 8000 ký tự/tệp, như web)
+                if (pendingFiles.isNotEmpty()) {
+                    t += "\n\n" + pendingFiles.joinToString("\n\n") { a ->
+                        "[File đính kèm: ${a.name}]\n```${a.ext}\n${a.data.take(8000)}${if (a.data.length > 8000) "\n...(truncated)" else ""}\n```"
+                    }
+                    pendingFiles = emptyList()
+                }
+                apiText = t
+                if (myId == reqId) messages = messages.mapIndexed { i, x -> if (i == lastIdx) x.copy(apiText = t) else x }
+            }
+            if (myId != reqId) return@launch
+            val finalApi = apiText ?: last.text
+            val lastRef = messages[lastIdx]
+            val ctx = JSONArray().also { a ->
+                messages.filter { !it.isError }.takeLast(ctxN).forEach {
+                    a.put(JSONObject().put("role", it.role).put("content", if (it === lastRef) finalApi else it.text))
+                }
+            }.toString()
             val r = api.raw { RustCore.chatStream(SERVER, store.username, store.token, m, ctx, listener) }
-            if (!loggedIn) return@launch
+            if (!loggedIn || myId != reqId) return@launch
             main.removeCallbacksAndMessages(null)
-            val partial = synchronized(sb) { sb.toString() }
+            val partial = synchronized(streamBuf) { streamBuf.toString() }
             if (r.optBoolean("ok")) {
-                messages = messages + Msg("assistant", r.optString("text"), false, r.optJSONObject("usage")?.optDouble("coins_charged", -1.0) ?: -1.0)
+                messages = messages + Msg("assistant", r.optString("text"), false, r.optJSONObject("usage")?.optDouble("coins_charged", -1.0) ?: -1.0, time = System.currentTimeMillis())
                 streamText = ""; sending = false; saveLocal()
                 pushCurrent(); saveLocal(); refreshMe()
             } else {
-                if (partial.isNotBlank()) messages = messages + Msg("assistant", partial)
+                if (partial.isNotBlank()) messages = messages + Msg("assistant", partial, time = System.currentTimeMillis())
                 messages = messages + Msg("assistant", r.optString("message", "Có lỗi xảy ra"), true)
                 streamText = ""; sending = false; saveLocal()
+                refreshMe()
             }
         }
     }

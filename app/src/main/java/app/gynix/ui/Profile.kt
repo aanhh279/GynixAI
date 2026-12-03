@@ -60,7 +60,7 @@ fun ProfileScreen(vm: AppViewModel) {
             if (data == null) vm.say("Không đọc được ảnh này") else {
                 val r = vm.api.user("save_avatar", jo("avatar_url" to data))
                 vm.say(r.optString("message", "Không lưu được ảnh"))
-                if (r.optBoolean("ok")) avatar = data
+                if (r.optBoolean("ok")) { avatar = data; vm.setAvatar(data) }
             }
         }
     }
@@ -95,8 +95,11 @@ fun ProfileScreen(vm: AppViewModel) {
 
         SectionTitle("TÀI KHOẢN")
         MenuRow("🔔", "Thông báo", badge = if (unread > 0) "$unread mới" else null) { vm.go("notifs") }
-        MenuRow("⭐", "Nâng cấp Pro & thanh toán", "Gói, nạp tiền, đơn hàng") { vm.go("upgrade") }
-        MenuRow("🎟", "Nhập key Pro") { dlg = "redeem" }
+        if (vm.isPro) MenuRow("⭐", "Gói Pro & đơn hàng", "Gia hạn, nạp tiền, lịch sử đơn") { vm.go("upgrade") }
+        else {
+            MenuRow("⭐", "Nâng cấp Pro & thanh toán", "Gói, nạp tiền, đơn hàng") { vm.go("upgrade") }
+            MenuRow("🎟", "Nhập key Pro") { dlg = "redeem" }   // tài khoản Pro không cần nhập key nữa
+        }
         MenuRow("🧾", "Lịch sử sử dụng coin") { vm.go("coinlog") }
         SectionTitle("NÂNG CAO")
         MenuRow("🔑", "API key của tôi", "Dùng GynixA.I trong ứng dụng của bạn") { vm.go("apikeys") }
@@ -118,7 +121,7 @@ fun NotificationsScreen(vm: AppViewModel) {
             val rows = d.optJSONArray("notifications").objs()
             if (rows.isEmpty()) GCard { Text("Chưa có thông báo nào", color = Muted) }
             else {
-                if (d.optInt("unread") > 0) GOutlined("Đánh dấu đã đọc tất cả", Modifier.fillMaxWidth()) { vm.run({ vm.api.user("mark_read") }) { reload() } }
+                if (d.optInt("unread") > 0) GOutlined("Đánh dấu đã đọc tất cả", Modifier.fillMaxWidth()) { vm.run({ vm.api.user("mark_read") }) { vm.setUnread(0); reload() } }
                 rows.forEach { n ->
                     GCard {
                         Row(verticalAlignment = Alignment.Top) {

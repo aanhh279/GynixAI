@@ -1,7 +1,7 @@
 <resources>
     <style name="Theme.Gynix" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0F1115</item>
-        <item name="android:statusBarColor">#0F1115</item>
-        <item name="android:navigationBarColor">#0F1115</item>
+        <item name="android:windowBackground">#050304</item>
+        <item name="android:statusBarColor">#050304</item>
+        <item name="android:navigationBarColor">#050304</item>
     </style>
 </resources>

@@ -16,14 +16,14 @@ fun JSONObject.str(key: String): String = if (isNull(key)) "" else optString(key
 fun JSONObject.num(key: String): String { val v = optDouble(key, 0.0); return if (v % 1.0 == 0.0) "%,d".format(v.toLong()) else "%,.1f".format(v) }
 
 /** Gọi máy chủ qua lõi Rust trên luồng IO. Phiên hết hạn / tài khoản bị khóa → tự đăng xuất (onAuthFail). */
-class Api(private val store: SecureStore, private val onAuthFail: (String) -> Unit) {
+class Api(private val store: SecureStore, private val onAuthFail: (String, String) -> Unit) {
     suspend fun raw(block: () -> String): JSONObject {
         val r = withContext(Dispatchers.IO) {
             runCatching { JSONObject(block()) }.getOrElse {
                 JSONObject().put("ok", false).put("code", "internal").put("message", "Lỗi nội bộ, thử lại")
             }
         }
-        if (!r.optBoolean("ok") && r.optString("code") in AUTH_FAIL) onAuthFail(r.optString("message", "Phiên đăng nhập đã kết thúc"))
+        if (!r.optBoolean("ok") && r.optString("code") in AUTH_FAIL) onAuthFail(r.optString("code"), r.optString("message", "Phiên đăng nhập đã kết thúc"))
         return r
     }
     suspend fun user(action: String, params: JSONObject = JSONObject()): JSONObject =
