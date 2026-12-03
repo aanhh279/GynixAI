@@ -153,9 +153,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── cài đặt ──
     fun setTheme(k: String) { ThemeState.key = k; prefs.theme = k }
-    fun setAutoScroll(v: Boolean) { autoScroll = v; prefs.autoScroll = v }
+    @JvmName("jssetAutoScroll") fun setAutoScroll(v: Boolean) { autoScroll = v; prefs.autoScroll = v }
     fun setCtx(n: Int) { ctxCount = n; prefs.ctxCount = n }
-    fun setShowTime(v: Boolean) { showTime = v; prefs.showTime = v }
+    @JvmName("jssetShowTime") fun setShowTime(v: Boolean) { showTime = v; prefs.showTime = v }
     fun toggleWeb() { webSearch = !webSearch; prefs.webSearch = webSearch; say(if (webSearch) "🌐 Web Search bật" else "Web Search tắt") }
 
     // ── lưu cục bộ (mã hóa) để mở lại app vẫn còn cuộc trò chuyện đang dở ──
@@ -254,8 +254,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val a = api.user("me", JSONObject().put("avatar", true))
         if (a.optBoolean("ok")) { val u = a.optString("avatar_url").ifEmpty { null }; if (u != avatar) avatar = u }
     }
-    fun setAvatar(dataUri: String?) { avatar = dataUri }
-    fun setUnread(n: Int) { unread = n }
+    @JvmName("jssetAvatar") fun setAvatar(dataUri: String?) { avatar = dataUri }
+    @JvmName("jssetUnread") fun setUnread(n: Int) { unread = n }
 
     private suspend fun refreshModels() {
         val r = api.user("models")
