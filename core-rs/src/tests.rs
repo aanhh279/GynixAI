@@ -231,3 +231,27 @@ fn success_false_with_http_200_is_an_error() {
     let e = Client::new(&url).unwrap().save_session("an", TOK, "ab1", "t", false, r#"[{"role":"user","content":"a"}]"#).unwrap_err();
     assert_eq!((e.code.as_str(), e.message.as_str()), ("request_failed", "Không lưu được"));
 }
+
+#[test]
+fn forgot_only_allows_otp_actions() {
+    let c = Client::new("https://gromapp.x10.mx").unwrap();
+    for a in ["login", "register", "logout_all", "change_password", ""] {
+        assert_eq!(c.forgot(a, "{}").unwrap_err().code, "invalid_action");
+    }
+}
+
+#[test]
+fn forgot_sends_params_but_cannot_override_action() {
+    let (url, h) = mock(vec![(200, r#"{"success":true,"masked":"an1***@gmail.com","expires_in":300}"#)]);
+    let v = Client::new(&url).unwrap().forgot("forgot_check", r#"{"username":"an","action":"login"}"#).unwrap();
+    assert_eq!((v["ok"].as_bool(), v["masked"].as_str()), (Some(true), Some("an1***@gmail.com")));
+    let req = &h.join().unwrap()[0];
+    assert!(req.starts_with("POST /api/usernew.php") && req.contains(r#""action":"forgot_check""#) && !req.contains(r#""action":"login""#));
+}
+
+#[test]
+fn forgot_shows_server_message() {
+    let (url, _h) = mock(vec![(400, r#"{"success":false,"error":{"code":"invalid_code","message":"Mã không đúng, vui lòng kiểm tra lại."}}"#)]);
+    let e = Client::new(&url).unwrap().forgot("forgot_verify", r#"{"username":"an","code":"123456"}"#).unwrap_err();
+    assert_eq!((e.code.as_str(), e.message.as_str()), ("invalid_code", "Mã không đúng, vui lòng kiểm tra lại."));
+}

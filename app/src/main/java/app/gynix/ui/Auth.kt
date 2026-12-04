@@ -55,6 +55,7 @@ fun AuthScreen(vm: AppViewModel) {
     var confirm by remember { mutableStateOf("") }
     var agree by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
+    var forgot by remember { mutableStateOf(false) }
     val canSubmit = user.isNotBlank() && pass.isNotBlank() && (!register || (email.isNotBlank() && confirm.isNotBlank() && agree))
     val cardShape = RoundedCornerShape(26.dp)
     fun submit() { if (canSubmit && !vm.busy) { if (register) vm.register(user, email, pass, confirm, agree) else vm.login(user, pass) } }
@@ -145,10 +146,11 @@ fun AuthScreen(vm: AppViewModel) {
                 }
                 if (!register) Text(
                     "Quên mật khẩu?", color = Muted, fontSize = 12.5.sp,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp).clickableNoRipple { uri.openUri(SERVER) }
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp).clickableNoRipple { forgot = true }
                 )
             }
 
+            if (forgot) ForgotDialog(vm, initial = if (user.contains("@") || user.matches(Regex("[A-Za-z0-9_]{3,30}"))) user else "") { forgot = false }
             Text("GynixA.I Android v${appVersion()} · by Gitoder", color = Muted.copy(alpha = .7f), fontSize = 11.sp, modifier = Modifier.padding(top = 18.dp))
         }
     }

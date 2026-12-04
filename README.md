@@ -41,3 +41,6 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 
 ## Bản v3.3
 - Ẩn nút chọn model trên thanh trên của màn chat (app dùng model chính do admin đặt trên server).
+
+## Bản v3.4
+- Quên mật khẩu ngay trong app (OTP 6 số gửi qua Gmail), không còn mở website. Server: `api/usernew.php` + `api/app_forgot.php`; Rust: `RustCore.forgot` (chỉ 4 action OTP).

@@ -9,6 +9,7 @@ object RustCore {
     @JvmStatic external fun login(base: String, user: String, pass: String): String
     @JvmStatic external fun register(base: String, user: String, email: String, pass: String, confirm: String, agree: Boolean): String
     @JvmStatic external fun logout(base: String, user: String, token: String, all: Boolean): String
+    @JvmStatic external fun forgot(base: String, action: String, params: String): String
     @JvmStatic external fun user(base: String, user: String, token: String, action: String, params: String): String
     @JvmStatic external fun admin(base: String, user: String, token: String, action: String, params: String): String
     @JvmStatic external fun chatStream(base: String, user: String, token: String, model: String, messagesJson: String, listener: StreamListener): String

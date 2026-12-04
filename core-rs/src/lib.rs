@@ -97,6 +97,8 @@ fn map_status(code: u16, r: ureq::Response) -> ApiError {
 const USERNEW: [&str; 2] = ["/api/usernew.php", "/API/usernew.php"];
 const USERAPI: [&str; 2] = ["/api/userapi.php", "/API/userapi.php"];
 const ADMINAPI: [&str; 2] = ["/api/adminapi.php", "/API/adminapi.php"];
+/// Các action của usernew.php được gọi KHÔNG cần đăng nhập (quên mật khẩu bằng OTP qua email).
+const FORGOT_ACTIONS: [&str; 4] = ["forgot_check", "forgot_resend", "forgot_verify", "forgot_reset"];
 
 impl Client {
     pub fn new(base: &str) -> Result<Self, ApiError> {
@@ -194,6 +196,21 @@ impl Client {
 
     pub fn logout(&self, user: &str, token: &str, all: bool) -> Result<Value, ApiError> {
         self.authed(&USERNEW, if all { "logout_all" } else { "logout" }, user, token, "{}")
+    }
+    /// Quên mật khẩu (chưa đăng nhập): chỉ 4 action OTP của usernew.php; tham số thêm không thể ghi đè action.
+    pub fn forgot(&self, action: &str, params_json: &str) -> Result<Value, ApiError> {
+        if !FORGOT_ACTIONS.contains(&action) { return Err(ApiError::new("invalid_action", "Thao tác không hợp lệ", 0)); }
+        let extra: Value = if params_json.trim().is_empty() { json!({}) } else {
+            serde_json::from_str(params_json).map_err(|_| ApiError::new("invalid_params", "Tham số không hợp lệ", 0))?
+        };
+        let mut m = match extra { Value::Object(m) => m, _ => return Err(ApiError::new("invalid_params", "Tham số không hợp lệ", 0)) };
+        m.insert("action".into(), action.into());
+        let mut v = self.call(&USERNEW, &Value::Object(m))?;
+        if v["success"] == false {
+            return Err(ApiError::new(v["error"]["code"].as_str().unwrap_or("request_failed"), v["error"]["message"].as_str().or(v["message"].as_str()).unwrap_or("Thao tác thất bại"), 0));
+        }
+        if let Value::Object(o) = &mut v { o.remove("success"); o.insert("ok".into(), Value::Bool(true)); }
+        Ok(v)
     }
     pub fn user_call(&self, action: &str, user: &str, token: &str, params_json: &str) -> Result<Value, ApiError> {
         self.authed(&USERAPI, action, user, token, params_json)
@@ -306,6 +323,12 @@ pub extern "system" fn Java_app_gynix_core_RustCore_logout(mut env: JNIEnv, _c: 
 pub extern "system" fn Java_app_gynix_core_RustCore_user(mut env: JNIEnv, _c: JClass, base: JString, user: JString, token: JString, action: JString, params: JString) -> jstring {
     let (b, u, t, a, p) = (s(&mut env, &base), s(&mut env, &user), s(&mut env, &token), s(&mut env, &action), s(&mut env, &params));
     reply(&mut env, || Client::new(&b)?.user_call(&a, &u, &t, &p))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_gynix_core_RustCore_forgot(mut env: JNIEnv, _c: JClass, base: JString, action: JString, params: JString) -> jstring {
+    let (b, a, p) = (s(&mut env, &base), s(&mut env, &action), s(&mut env, &params));
+    reply(&mut env, || Client::new(&b)?.forgot(&a, &p))
 }
 
 #[no_mangle]
