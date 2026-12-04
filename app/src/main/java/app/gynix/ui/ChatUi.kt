@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
@@ -17,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +53,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -68,6 +72,7 @@ import androidx.compose.ui.window.Dialog
 import app.gynix.AppViewModel
 import app.gynix.Attach
 import app.gynix.Conv
+import app.gynix.ImageUtil
 import app.gynix.Msg
 import app.gynix.SERVER
 import app.gynix.jo
@@ -82,10 +87,11 @@ import java.util.Locale
 private const val DOWNLOAD_URL = "https://gitoder.x10.mx"
 private const val DISCORD_URL = "https://discord.gg/XjZFDabKA"
 private const val LOGO_URL = "$SERVER/image/gromgpt.png"
+private val IMG_EXT = setOf("png", "jpg", "jpeg", "gif", "webp")
 private val TEXT_EXT = setOf("txt", "py", "js", "ts", "html", "css", "json", "php", "cpp", "c", "java", "go", "rs", "md")
 private val FILE_ICON = mapOf(
     "js" to "📜", "ts" to "📜", "py" to "🐍", "php" to "🐘", "html" to "🌐", "css" to "🎨", "json" to "📋", "md" to "📝",
-    "txt" to "📄", "cpp" to "⚙️", "c" to "⚙️", "java" to "☕", "go" to "🔵", "rs" to "🦀"
+    "txt" to "📄", "cpp" to "⚙️", "c" to "⚙️", "java" to "☕", "go" to "🔵", "rs" to "🦀", "img" to "🖼️"
 )
 private val LOADING_TEXTS = listOf(
     "Đang kết nối với AI...", "Hãy đợi một chút...", "Đang xử lý yêu cầu...", "Đang tải phản hồi...", "AI đang suy nghĩ...", "Sắp có kết quả rồi..."
@@ -270,8 +276,12 @@ private fun MessageRow(vm: AppViewModel, idx: Int, m: Msg, isLast: Boolean) {
             ) {
                 if (isUser) {
                     if (m.text.isNotEmpty()) SelectionContainer { Text(m.text, fontSize = 14.sp, lineHeight = 24.sp, color = TextMain) }
-                    if (m.files.isNotEmpty()) Column(Modifier.padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        m.files.forEach { (name, ext) -> FileChip(name, ext, null) }
+                    if (m.images.isNotEmpty()) Row(Modifier.padding(top = if (m.text.isNotEmpty()) 6.dp else 0.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        m.images.forEach { ImageThumb(it, 120.dp, null) }
+                    }
+                    val chips = m.files.filter { it.second != "img" || m.images.isEmpty() }
+                    if (chips.isNotEmpty()) Column(Modifier.padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        chips.forEach { (name, ext) -> FileChip(name, ext, null) }
                     }
                 } else RichText(m.text)
             }
@@ -308,6 +318,21 @@ private fun StreamingRow(vm: AppViewModel) {
                 Spacer(Modifier.height(4.dp)); PulseDot()
             }
         }
+    }
+}
+
+@Composable
+private fun ImageThumb(dataUri: String, size: Dp, onRemove: (() -> Unit)?) {
+    val bmp = remember(dataUri) { ImageUtil.decode(dataUri) }
+    Box(Modifier.size(size)) {
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(PanelHi).border(1.dp, Br, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            if (bmp != null) Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Text("🖼️", fontSize = 22.sp)
+        }
+        if (onRemove != null) Box(
+            Modifier.align(Alignment.TopEnd).padding(3.dp).size(20.dp).clip(CircleShape).background(Color(0xCC000000)).clickable(onClick = onRemove),
+            contentAlignment = Alignment.Center
+        ) { Ico(GI.Close, 10.dp, Color.White, 2.5f) }
     }
 }
 
@@ -370,6 +395,10 @@ private fun Composer(vm: AppViewModel, welcome: Boolean) {
     val hasContent = vm.draft.isNotBlank() || vm.attachments.isNotEmpty()
     val canSend = hasContent && !locked && vm.model.isNotEmpty()
 
+    suspend fun addImage(uri: Uri, name: String) {
+        val data = withContext(Dispatchers.IO) { ImageUtil.encode(ctx, uri) }
+        if (data == null) vm.say("Không đọc được ảnh này") else vm.addAttachment(Attach(name, "img", "", data))
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
             scope.launch {
@@ -380,10 +409,13 @@ private fun Composer(vm: AppViewModel, welcome: Boolean) {
                 if (ext in TEXT_EXT) {
                     val text = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().take(400_000).toByteArray().toString(Charsets.UTF_8) } }.getOrNull() }
                     if (text == null) vm.say("Không đọc được tệp này") else vm.addAttachment(Attach(name, ext, text))
-                } else if (ext in setOf("png", "jpg", "jpeg", "gif", "webp")) vm.say("Ảnh chưa được hỗ trợ trong app — hãy đính kèm tệp văn bản/code")
+                } else if (ext in IMG_EXT) addImage(uri, name)
                 else vm.say("Định dạng .$ext chưa được hỗ trợ")
             }
         }
+    }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(4)) { uris ->
+        uris.forEach { uri -> scope.launch { addImage(uri, "anh_${System.currentTimeMillis() % 100000}.jpg") } }
     }
 
     Column(Modifier.fillMaxWidth().background(Color.Transparent).padding(horizontal = 10.dp).padding(top = 8.dp, bottom = 8.dp).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -400,7 +432,9 @@ private fun Composer(vm: AppViewModel, welcome: Boolean) {
                 }
             }
             if (vm.attachments.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                vm.attachments.forEachIndexed { i, a -> FileChip(a.name, a.ext, { vm.removeAttachment(i) }) }
+                vm.attachments.forEachIndexed { i, a ->
+                    if (a.img != null) ImageThumb(a.img, 64.dp) { vm.removeAttachment(i) } else FileChip(a.name, a.ext, { vm.removeAttachment(i) })
+                }
             }
             val shape = RoundedCornerShape(22.dp)
             Column(
@@ -420,6 +454,7 @@ private fun Composer(vm: AppViewModel, welcome: Boolean) {
                         if (!welcome) {
                             Pill(GI.Globe, "Web", on = vm.webSearch, dot = true) { vm.toggleWeb() }
                         }
+                        Pill(GI.Image, "Ảnh", on = false) { if (!locked) imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                         Pill(GI.Clip, "Đính kèm", on = false) { if (!locked) picker.launch(arrayOf("*/*")) }
                     }
                     Spacer(Modifier.width(8.dp))

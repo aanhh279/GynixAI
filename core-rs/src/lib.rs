@@ -4,6 +4,10 @@ use std::time::Duration;
 
 const MAX_MESSAGES: usize = 100;
 const MAX_BODY: usize = 1_048_576;
+/// Ảnh đính kèm: tối đa 4 ảnh/yêu cầu, mỗi ảnh ≤ 1.000.000 ký tự base64, tổng body ≤ 4 MB khi có ảnh.
+const MAX_IMAGES: usize = 4;
+const MAX_IMAGE_B64: usize = 1_000_000;
+const MAX_BODY_IMG: usize = 4 * 1_048_576;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ApiError { pub code: String, pub message: String, pub status: u16 }
@@ -32,25 +36,60 @@ pub fn normalize_base(base: &str) -> Result<String, ApiError> {
     Ok(b.to_string())
 }
 
-/// Làm sạch messages: chỉ system/user/assistant có nội dung chữ; tối đa 100 tin.
+/// Chỉ nhận ảnh nhúng dạng data URI (jpeg/png/webp) với base64 hợp lệ — KHÔNG nhận URL từ xa (tránh server bị ép tải link tùy ý).
+fn valid_image_url(u: &str) -> bool {
+    let Some(b64) = ["data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,"].iter().find_map(|p| u.strip_prefix(p)) else { return false };
+    !b64.is_empty() && b64.len() <= MAX_IMAGE_B64 && b64.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'='))
+}
+
+/// Nội dung tin nhắn: chuỗi, hoặc (chỉ role user) mảng phần {text | image_url}. Trả về (nội dung đã làm sạch, số ảnh).
+fn clean_content(role: &str, c: &Value) -> Result<Option<(Value, usize)>, ApiError> {
+    if let Some(t) = c.as_str() {
+        let t = t.trim();
+        return Ok(if t.is_empty() { None } else { Some((json!(t), 0)) });
+    }
+    let (Some(parts), "user") = (c.as_array(), role) else { return Ok(None) };
+    let (mut texts, mut imgs) = (Vec::<String>::new(), Vec::<Value>::new());
+    for p in parts {
+        match p.get("type").and_then(Value::as_str) {
+            Some("text") => { let t = p.get("text").and_then(Value::as_str).unwrap_or("").trim(); if !t.is_empty() { texts.push(t.to_string()); } }
+            Some("image_url") => {
+                let u = p.get("image_url").and_then(|x| x.get("url")).and_then(Value::as_str).unwrap_or("");
+                if !valid_image_url(u) { return Err(ApiError::new("invalid_image", "Ảnh không hợp lệ hoặc quá lớn", 0)); }
+                imgs.push(json!({"type": "image_url", "image_url": {"url": u}}));
+            }
+            _ => {}
+        }
+    }
+    if imgs.len() > MAX_IMAGES { return Err(ApiError::new("too_many_images", "Tối đa 4 ảnh mỗi tin nhắn", 0)); }
+    let text = texts.join("\n");
+    if imgs.is_empty() { return Ok(if text.is_empty() { None } else { Some((json!(text), 0)) }); }
+    let n = imgs.len();
+    let mut out = vec![json!({"type": "text", "text": if text.is_empty() { "Hãy xem và mô tả ảnh đính kèm.".to_string() } else { text }})];
+    out.extend(imgs);
+    Ok(Some((Value::Array(out), n)))
+}
+
+/// Làm sạch messages: chỉ system/user/assistant có nội dung (chữ, hoặc chữ + ảnh nhúng cho user); tối đa 100 tin, 4 ảnh.
 pub fn clean_messages(raw: &str) -> Result<Vec<Value>, ApiError> {
     let v: Value = serde_json::from_str(raw).map_err(|_| ApiError::new("invalid_messages", "Danh sách tin nhắn không hợp lệ", 0))?;
     let arr = v.as_array().ok_or_else(|| ApiError::new("invalid_messages", "Danh sách tin nhắn không hợp lệ", 0))?;
     let mut out = Vec::new();
+    let mut total_imgs = 0usize;
     for m in arr {
         let role = m.get("role").and_then(Value::as_str).unwrap_or("");
-        let content = m.get("content").and_then(Value::as_str).unwrap_or("").trim();
-        if matches!(role, "system" | "user" | "assistant") && !content.is_empty() {
+        if !matches!(role, "system" | "user" | "assistant") { continue; }
+        if let Some((content, n)) = clean_content(role, m.get("content").unwrap_or(&Value::Null))? {
+            total_imgs += n;
             out.push(json!({"role": role, "content": content}));
         }
     }
+    if total_imgs > MAX_IMAGES { return Err(ApiError::new("too_many_images", "Tối đa 4 ảnh mỗi yêu cầu", 0)); }
     if out.len() > MAX_MESSAGES { return Err(ApiError::new("too_many_messages", "Tối đa 100 tin nhắn mỗi yêu cầu", 0)); }
     if !out.iter().any(|m| m["role"] != "system") { return Err(ApiError::new("invalid_messages", "Cần ít nhất 1 tin nhắn của người dùng", 0)); }
     Ok(out)
 }
 
-
-/// ID phiên: chữ/số/-/_ (khớp ID web, ví dụ "mouakzdl095zz").
 pub fn check_session_id(id: &str) -> Result<(), ApiError> {
     if (1..=100).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') { Ok(()) }
     else { Err(ApiError::new("invalid_session_id", "ID cuộc trò chuyện không hợp lệ", 0)) }
@@ -223,8 +262,11 @@ impl Client {
     pub fn chat_stream(&self, user: &str, token: &str, model: &str, messages_json: &str, mut on_delta: impl FnMut(&str)) -> Result<Value, ApiError> {
         let (user, token) = Self::creds(user, token)?;
         if model.trim().is_empty() { return Err(ApiError::new("missing_model", "Chưa chọn model", 0)); }
-        let body = json!({"action": "chat_stream", "username": user, "token": token, "model": model.trim(), "messages": clean_messages(messages_json)?}).to_string();
-        if body.len() > MAX_BODY { return Err(ApiError::new("payload_too_large", "Yêu cầu quá lớn (tối đa 1 MB)", 0)); }
+        let msgs = clean_messages(messages_json)?;
+        let has_img = msgs.iter().any(|m| m["content"].is_array());
+        let body = json!({"action": "chat_stream", "username": user, "token": token, "model": model.trim(), "messages": msgs}).to_string();
+        let limit = if has_img { MAX_BODY_IMG } else { MAX_BODY };
+        if body.len() > limit { return Err(ApiError::new("payload_too_large", if has_img { "Yêu cầu quá lớn (tối đa 4 MB, hãy bớt ảnh)" } else { "Yêu cầu quá lớn (tối đa 1 MB)" }, 0)); }
         let resp = self.try_paths(&USERAPI, |p| self.post(p, &body))?;
         let mut rd = std::io::BufReader::new(resp.into_reader());
         let (mut line, mut text, mut done) = (String::new(), String::new(), None::<Value>);

@@ -13,7 +13,7 @@
 - Bảng màu **đen + đỏ** lấy nguyên từ CSS web (`--bg #050304`, `--acc #ff2d3d`…), có đủ 3 giao diện **Tối / Sáng / Hacker** (Cài đặt → Chung).
 - Màn đăng nhập, sidebar (rộng 84%, nút "Đoạn chat mới" dạng viên thuốc, thẻ người dùng + menu), thanh trên (Nâng cấp, chuông), màn chào (lời chào + chip gợi ý + ô nhập ghim đáy), ô nhập một khung bo tròn với nút **Web** / **Đính kèm** / gửi tròn ↔ dừng, bong bóng tin nhắn bo 20, nút Sao chép / Chỉnh sửa / Tạo lại, khối code, bảng markdown, khung "Hết coin".
 - Chức năng thêm cho khớp web: tìm web (DuckDuckGo, tự bật theo từ khóa), đính kèm tệp văn bản/code, Dừng, Chỉnh sửa, Tạo lại, Đổi tên / Ghim / Xuất / Xóa đoạn chat, tìm đoạn chat, Cài đặt 7 tab, chấm đỏ thông báo, avatar.
-- Chưa có (cần API phía server): đính kèm **ảnh**, tạo ảnh AI, đăng nhập Discord, quên mật khẩu OTP trong app, công thức LaTeX.
+- Chưa có (cần API phía server): tạo ảnh AI, đăng nhập Discord, quên mật khẩu OTP trong app, công thức LaTeX.
 
 ## Bắt buộc trước khi dùng
 Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `stream_lib.php`, `usernew.php`, `userapi.php`, `adminapi.php`). Chi tiết: `API_APP_ANDROID.md` trong Website.zip. Zip Android này không chứa code website.
@@ -44,3 +44,10 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 
 ## Bản v3.4
 - Quên mật khẩu ngay trong app (OTP 6 số gửi qua Gmail), không còn mở website. Server: `api/usernew.php` + `api/app_forgot.php`; Rust: `RustCore.forgot` (chỉ 4 action OTP).
+
+## Bản v3.5 — Gửi ảnh
+- Nút **Ảnh** (cạnh Web / Đính kèm) mở bộ chọn ảnh hệ thống (không cần cấp quyền), chọn tối đa 4 ảnh; ảnh cũng được nhận qua nút Đính kèm.
+- Ảnh được thu nhỏ (cạnh dài ≤ 1280px), xoay đúng chiều, nén JPEG rồi hiện ảnh xem trước trong ô nhập (có nút ✕ để bỏ) và trong bong bóng chat.
+- Gửi dạng `content` = mảng `[{type:"text"},{type:"image_url", image_url:{url:"data:image/jpeg;base64,…"}}]` (chuẩn OpenAI/Gemini-compat) — chỉ **data URI**, không nhận link ảnh từ xa. Lõi Rust kiểm tra: ≤ 4 ảnh, ≤ 1.000.000 ký tự base64/ảnh, body ≤ 4 MB, chỉ role user mang ảnh (thêm test `image_messages_validation`).
+- Ảnh chỉ giữ trong RAM: mở lại app/đoạn chat cũ chỉ còn chip "🖼️ tên ảnh".
+- **Cần server hỗ trợ**: `stream_lib.php` phải nhận `messages[].content` dạng mảng và chuyển tiếp cho model có vision; nếu server chỉ nhận chuỗi thì ảnh sẽ bị bỏ qua hoặc báo lỗi.

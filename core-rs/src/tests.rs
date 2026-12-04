@@ -219,6 +219,33 @@ fn url_and_message_validation() {
 }
 
 #[test]
+fn image_messages_validation() {
+    let img = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==";
+    let mk = |role: &str, url: &str| format!(r#"[{{"role":"{role}","content":[{{"type":"text","text":" xem "}},{{"type":"image_url","image_url":{{"url":"{url}"}}}}]}}]"#);
+    // hợp lệ: user + ảnh nhúng → giữ dạng mảng, chữ được trim
+    let ok = clean_messages(&mk("user", img)).unwrap();
+    assert_eq!(ok[0]["content"][0]["text"], "xem");
+    assert_eq!(ok[0]["content"][1]["image_url"]["url"], img);
+    // ảnh không kèm chữ → có chữ mặc định
+    let only = r#"[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}]}]"#;
+    assert_eq!(clean_messages(only).unwrap()[0]["content"][0]["type"], "text");
+    // URL từ xa / scheme lạ / base64 bẩn đều bị chặn
+    for bad in ["https://evil.com/a.jpg", "http://10.0.0.1/x.png", "file:///etc/passwd", "data:text/html;base64,AAAA", "data:image/jpeg;base64,AA<script>", "data:image/jpeg;base64,"] {
+        assert_eq!(clean_messages(&mk("user", bad)).unwrap_err().code, "invalid_image", "{bad}");
+    }
+    // assistant/system không được mang ảnh (bị bỏ) → không còn tin nào hợp lệ
+    assert!(clean_messages(&mk("assistant", img)).is_err());
+    // quá 4 ảnh
+    let five = format!(r#"[{{"role":"user","content":[{}]}}]"#, vec![format!(r#"{{"type":"image_url","image_url":{{"url":"{img}"}}}}"#); 5].join(","));
+    assert_eq!(clean_messages(&five).unwrap_err().code, "too_many_images");
+    // ảnh quá lớn
+    let big = format!("data:image/jpeg;base64,{}", "A".repeat(1_000_001));
+    assert_eq!(clean_messages(&mk("user", &big)).unwrap_err().code, "invalid_image");
+    // chuỗi thường vẫn hoạt động như cũ
+    assert_eq!(clean_messages(r#"[{"role":"user","content":" a "}]"#).unwrap()[0]["content"], "a");
+}
+
+#[test]
 fn iso_timestamp_shape() {
     let t = super::hist_timestamp();
     assert_eq!(t.len(), 20);

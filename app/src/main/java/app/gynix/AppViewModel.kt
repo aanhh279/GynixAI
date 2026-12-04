@@ -27,13 +27,16 @@ import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Tệp văn bản đính kèm (giống web: .txt .py .js … đọc nội dung, tối đa 8000 ký tự được gửi). */
-data class Attach(val name: String, val ext: String, val data: String)
+/** `img` != null → ảnh (data URI JPEG base64 đã nén); ext = "img". Ảnh chỉ giữ trong RAM, không lưu cục bộ. */
+data class Attach(val name: String, val ext: String, val data: String, val img: String? = null)
 
 data class Msg(
     val role: String, val text: String, val isError: Boolean = false, val coins: Double = -1.0,
     val files: List<Pair<String, String>> = emptyList(), val time: Long = 0L,
     /** Nội dung thực sự gửi cho AI (đã nối kết quả web + file). Chỉ giữ trong RAM để "Tạo lại". */
-    val apiText: String? = null
+    val apiText: String? = null,
+    /** Ảnh đính kèm (data URI). Chỉ trong RAM — mở lại app/đoạn chat chỉ còn chip tên ảnh. */
+    val images: List<String> = emptyList()
 )
 data class ModelItem(val id: String, val name: String, val available: Boolean, val isDefault: Boolean = false)
 data class Conv(val id: String, val title: String, val starred: Boolean, val count: Int, val ts: Long = 0L)
@@ -413,7 +416,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ── đính kèm ──
-    fun addAttachment(a: Attach) { if (attachments.size < 5) attachments = attachments + a else say("Tối đa 5 tệp đính kèm") }
+    fun addAttachment(a: Attach) {
+        if (a.img != null && attachments.count { it.img != null } >= 4) { say("Tối đa 4 ảnh mỗi tin nhắn"); return }
+        if (attachments.size < 5) attachments = attachments + a else say("Tối đa 5 tệp đính kèm")
+    }
     fun removeAttachment(i: Int) { attachments = attachments.filterIndexed { idx, _ -> idx != i } }
 
     // ── chỉnh sửa tin nhắn người dùng (giống web: xóa tin này + các tin sau, đưa nội dung lên ô nhập) ──
@@ -435,8 +441,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if ((t.isEmpty() && files.isEmpty()) || sending || model.isEmpty()) return
         if (depleted) { say("Hết coin — nâng cấp Pro hoặc nhập key để tiếp tục"); return }
         draft = ""; attachments = emptyList(); editingIndex = null; editBackup = null
-        pendingFiles = files
-        messages = messages + Msg("user", t, files = files.map { it.name to it.ext }, time = System.currentTimeMillis()); saveLocal()
+        pendingFiles = files.filter { it.img == null }
+        messages = messages + Msg("user", t, files = files.map { it.name to it.ext }, time = System.currentTimeMillis(), images = files.mapNotNull { it.img }); saveLocal()
         request()
     }
 
@@ -509,7 +515,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val lastRef = messages[lastIdx]
             val ctx = JSONArray().also { a ->
                 messages.filter { !it.isError }.takeLast(ctxN).forEach {
-                    a.put(JSONObject().put("role", it.role).put("content", if (it === lastRef) finalApi else it.text))
+                    val content: Any = if (it === lastRef) {
+                        if (it.images.isEmpty()) finalApi
+                        else JSONArray().also { parts ->
+                            parts.put(JSONObject().put("type", "text").put("text", finalApi.ifBlank { "Hãy xem và mô tả ảnh đính kèm." }))
+                            it.images.forEach { u -> parts.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", u))) }
+                        }
+                    } else it.text
+                    a.put(JSONObject().put("role", it.role).put("content", content))
                 }
             }.toString()
             val r = api.raw { RustCore.chatStream(SERVER, store.username, store.token, m, ctx, listener) }

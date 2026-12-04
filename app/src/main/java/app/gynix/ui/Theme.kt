@@ -118,6 +118,7 @@ object GI {
     val Gear = IcoDef(listOf(circle(12f, 12f, 3f), "M19.07 4.93l-1.41-1.41M4.93 4.93l1.41 1.41M12 2v2m0 16v2m10-10h-2M4 12H2"))
     val User = IcoDef(listOf(circle(12f, 8f, 4f), "M4 20c0-4 3.6-7 8-7s8 3 8 7"))
     val Shield = IcoDef(listOf("M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"))
+    val Image = IcoDef(listOf(rect(3f, 3f, 18f, 18f, 2f), circle(8.5f, 8.5f, 1.5f), "M21 15l-5-5L5 21"))
     val Clip = IcoDef(listOf("M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"))
     val Globe = IcoDef(listOf(circle(12f, 12f, 10f), "M2 12h20", "M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"))
     val Send = IcoDef(listOf("M12 19V5", "M5 12l7-7 7 7"))
