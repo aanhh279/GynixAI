@@ -33,5 +33,18 @@ class SecureStore(ctx: Context) {
     var profile: String
         get() = p.getString("profile", "") ?: ""
         set(v) { p.edit().putString("profile", v).apply() }
+    /** Bộ nhớ đệm danh sách chat + model: mở lại app hiện ngay, đồng bộ ngầm phía sau. */
+    var convsCache: String
+        get() = p.getString("convs", "") ?: ""
+        set(v) { p.edit().putString("convs", v).apply() }
+    var modelsCache: String
+        get() = p.getString("models", "") ?: ""
+        set(v) { p.edit().putString("models", v).apply() }
+    var avatarCache: String
+        get() = p.getString("avatar", "") ?: ""
+        set(v) { p.edit().putString("avatar", v).apply() }
+    var unreadCache: Int
+        get() = p.getInt("unread", 0)
+        set(v) { p.edit().putInt("unread", v).apply() }
     fun clear() = p.edit().clear().apply()
 }

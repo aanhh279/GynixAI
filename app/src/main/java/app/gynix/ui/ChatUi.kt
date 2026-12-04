@@ -126,26 +126,6 @@ private fun ChatTopBar(vm: AppViewModel, welcome: Boolean, openSidebar: () -> Un
             GlassIconButton(GI.Menu, openSidebar)
             Spacer(Modifier.width(8.dp))
             Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, letterSpacing = (-.1).sp, modifier = Modifier.weight(1f))
-            // Chọn model ngay trên thanh trên: tin nhắn kế tiếp dùng đúng model đang hiện ở đây
-            var modelMenu by remember { mutableStateOf(false) }
-            if (vm.models.isNotEmpty()) Box(Modifier.padding(end = 7.dp)) {
-                Row(
-                    Modifier.height(36.dp).widthIn(max = 132.dp).clip(RoundedCornerShape(14.dp)).background(Glass)
-                        .border(1.dp, GlassBr, RoundedCornerShape(14.dp)).clickable { modelMenu = true }.padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(vm.models.firstOrNull { it.id == vm.model }?.name ?: "Chọn model", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Text(" ▾", color = Muted, fontSize = 11.sp)
-                }
-                androidx.compose.material3.DropdownMenu(modelMenu, { modelMenu = false }, containerColor = Panel) {
-                    vm.models.forEach { m ->
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(m.name + if (!m.available) "  · Cần Pro" else "", fontSize = 14.sp, color = if (m.id == vm.model) Accent else if (m.available) TextMain else Muted) },
-                            enabled = m.available, onClick = { vm.selectModel(m.id); modelMenu = false }
-                        )
-                    }
-                }
-            }
             if (!vm.isPro) {
                 Row(
                     Modifier.padding(end = 7.dp).height(36.dp).shadow(8.dp, RoundedCornerShape(14.dp), ambientColor = Accent, spotColor = Accent)
