@@ -1,3 +1,0 @@
--keep class app.gynix.core.RustCore { *; }
--keep interface app.gynix.core.StreamListener { *; }
--keepclassmembers class * implements app.gynix.core.StreamListener { public void onDelta(java.lang.String); }

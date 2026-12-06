@@ -1,7 +1,0 @@
-core-rs/target/
-build/
-.gradle/
-local.properties
-app/src/main/jniLibs/
-.idea/
-*.apk
