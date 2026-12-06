@@ -15,6 +15,7 @@ import app.gynix.core.StreamListener
 import app.gynix.data.Prefs
 import app.gynix.data.SecureStore
 import app.gynix.data.WebSearch
+import app.gynix.ui.ScreenCache
 import app.gynix.ui.ThemeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,7 +37,11 @@ data class Msg(
     /** Nội dung thực sự gửi cho AI (đã nối kết quả web + file). Chỉ giữ trong RAM để "Tạo lại". */
     val apiText: String? = null,
     /** Ảnh đính kèm (data URI). Chỉ trong RAM — mở lại app/đoạn chat chỉ còn chip tên ảnh. */
-    val images: List<String> = emptyList()
+    val images: List<String> = emptyList(),
+    /** Ảnh người dùng đã gửi, lưu trên máy chủ (đường dẫn /image/chat/...): mở lại app / đoạn chat / đổi máy vẫn thấy. */
+    val imageUrls: List<String> = emptyList(),
+    /** Ảnh AI tạo ra (URL trên máy chủ) + mô tả — cùng định dạng với web (metadata.isImage/imageUrl/imageDesc). */
+    val genUrl: String? = null, val genDesc: String = ""
 )
 data class ModelItem(val id: String, val name: String, val available: Boolean, val isDefault: Boolean = false)
 data class Conv(val id: String, val title: String, val starred: Boolean, val count: Int, val ts: Long = 0L)
@@ -133,6 +138,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ThemeState.key = prefs.theme
         if (loggedIn) {
             // đã có cache → UI hiện ngay; 4 lệnh đồng bộ chạy song song, ngầm, không chặn giao diện
+            // có đoạn chat đang mở nhưng bản lưu cục bộ trống/hỏng → tải lại đúng đoạn đó từ máy chủ (không rơi về màn chào)
+            if (messages.isEmpty() && currentId.isNotEmpty()) viewModelScope.launch { loadConv(currentId) }
             viewModelScope.launch { refreshMe() }
             viewModelScope.launch { refreshModels() }
             viewModelScope.launch { loadConvs() }
@@ -170,22 +177,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── lưu cục bộ (mã hóa) để mở lại app vẫn còn cuộc trò chuyện đang dở ──
     private fun saveLocal() {
-        store.currentId = currentId
-        store.history = JSONArray().also { a ->
-            messages.takeLast(100).forEach {
-                a.put(JSONObject().put("r", it.role).put("t", it.text).put("e", it.isError).put("c", it.coins).put("ts", it.time)
-                    .put("f", JSONArray().also { fa -> it.files.forEach { f -> fa.put(JSONObject().put("n", f.first).put("x", f.second)) } }))
-            }
-        }.toString()
+        runCatching {
+            store.currentId = currentId
+            store.history = JSONArray().also { a ->
+                messages.takeLast(100).forEach {
+                    a.put(JSONObject().put("r", it.role).put("t", it.text).put("e", it.isError).put("c", if (it.coins.isNaN()) -1.0 else it.coins).put("ts", it.time)
+                        .put("gu", it.genUrl ?: "").put("gd", it.genDesc)
+                        .put("iu", JSONArray().also { ia -> it.imageUrls.forEach { u -> ia.put(u) } })
+                        .put("f", JSONArray().also { fa -> it.files.forEach { f -> fa.put(JSONObject().put("n", f.first).put("x", f.second)) } }))
+                }
+            }.toString()
+        }
     }
+
+    /** Lưu ngay trạng thái đoạn chat hiện tại (gọi khi app rời màn hình) để mở lại đúng đoạn chat đang xem. */
+    fun persistNow() { if (loggedIn) saveLocal() }
 
     private fun loadLocal(): List<Msg> = runCatching {
         val a = JSONArray(store.history)
         (0 until a.length()).map {
             val o = a.getJSONObject(it)
             val fa = o.optJSONArray("f")
+            val ia = o.optJSONArray("iu")
             Msg(o.getString("r"), o.getString("t"), o.optBoolean("e"), o.optDouble("c", -1.0),
-                (0 until (fa?.length() ?: 0)).map { i -> fa!!.getJSONObject(i).let { f -> f.optString("n") to f.optString("x") } }, o.optLong("ts", 0L))
+                (0 until (fa?.length() ?: 0)).map { i -> fa!!.getJSONObject(i).let { f -> f.optString("n") to f.optString("x") } }, o.optLong("ts", 0L),
+                imageUrls = (0 until (ia?.length() ?: 0)).map { i -> ia!!.optString(i) }.filter { it.isNotEmpty() },
+                genUrl = o.optString("gu").ifEmpty { null }, genDesc = o.optString("gd"))
         }
     }.getOrDefault(emptyList())
 
@@ -219,6 +236,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         beat?.cancel(); beat = null
         reqId++
         main.removeCallbacksAndMessages(null)
+        ScreenCache.clear()
         store.clear(); loggedIn = false; messages = emptyList(); models = emptyList(); convs = emptyList()
         currentId = ""; info = null; model = ""; streamText = ""; sending = false; draft = ""; attachments = emptyList()
         editingIndex = null; editBackup = null; avatar = null; unread = 0
@@ -316,21 +334,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openConv(id: String) {
         if (sending || id == currentId) return
-        viewModelScope.launch {
-            error = null; editingIndex = null; editBackup = null
-            val r = api.raw { RustCore.sessionData(SERVER, store.username, store.token, id) }
-            if (!r.optBoolean("ok")) { say(r.optString("message")); return@launch }
-            messages = r.optJSONArray("history").objs()
-                .filter { it.optString("role") in listOf("user", "assistant") && it.optString("content").isNotBlank() }
-                .map {
-                    val md = it.optJSONObject("metadata")
-                    val fa = md?.optJSONArray("files")
-                    Msg(it.optString("role"), it.optString("content"), false, md?.optDouble("coins", -1.0) ?: -1.0,
-                        (0 until (fa?.length() ?: 0)).map { i -> fa!!.optJSONObject(i).let { f -> f.optString("name") to f.optString("ext") } },
-                        runCatching { Instant.parse(it.optString("timestamp")).toEpochMilli() }.getOrDefault(0L))
-                }
-            currentId = id; saveLocal()
-        }
+        viewModelScope.launch { loadConv(id) }
+    }
+
+    private suspend fun loadConv(id: String) {
+        error = null; editingIndex = null; editBackup = null
+        val r = api.raw { RustCore.sessionData(SERVER, store.username, store.token, id) }
+        if (!r.optBoolean("ok")) { say(r.optString("message")); return }
+        messages = r.optJSONArray("history").objs()
+            .filter { it.optString("role") in listOf("user", "assistant") }
+            .mapNotNull {
+                val md = it.optJSONObject("metadata")
+                val fa = md?.optJSONArray("files")
+                val ua = md?.optJSONArray("imageUrls")
+                val urls = (0 until (ua?.length() ?: 0)).map { i -> ua!!.optString(i) }.filter { u -> u.isNotEmpty() }
+                val gen = if (md?.optBoolean("isImage") == true) md.optString("imageUrl").ifEmpty { null } else null
+                val content = it.optString("content")
+                if (content.isBlank() && urls.isEmpty() && gen == null) return@mapNotNull null
+                Msg(it.optString("role"), content, false, md?.optDouble("coins", -1.0) ?: -1.0,
+                    (0 until (fa?.length() ?: 0)).map { i -> fa!!.optJSONObject(i).let { f -> f.optString("name") to f.optString("ext") } },
+                    runCatching { Instant.parse(it.optString("timestamp")).toEpochMilli() }.getOrDefault(0L),
+                    imageUrls = urls, genUrl = gen,
+                    genDesc = if (gen != null) (md?.optString("imageDesc").orEmpty().ifEmpty { content.removePrefix("🎨").trim() }) else "")
+            }
+        currentId = id; saveLocal()
     }
 
     fun deleteConv(id: String) {
@@ -391,6 +418,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         messages.filter { !it.isError }.forEach {
             val md = JSONObject().apply {
                 if (it.coins >= 0) put("coins", it.coins)
+                if (it.genUrl != null) { put("isImage", true); put("imageDesc", it.genDesc); put("imageUrl", it.genUrl) }
+                if (it.imageUrls.isNotEmpty()) put("imageUrls", JSONArray().also { ia -> it.imageUrls.forEach { u -> ia.put(u) } })
                 if (it.files.isNotEmpty()) put("files", JSONArray().also { fa -> it.files.forEach { f -> fa.put(JSONObject().put("name", f.first).put("ext", f.second)) } })
             }
             a.put(JSONObject().put("role", it.role).put("content", it.text)
@@ -442,8 +471,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (depleted) { say("Hết coin — nâng cấp Pro hoặc nhập key để tiếp tục"); return }
         draft = ""; attachments = emptyList(); editingIndex = null; editBackup = null
         pendingFiles = files.filter { it.img == null }
-        messages = messages + Msg("user", t, files = files.map { it.name to it.ext }, time = System.currentTimeMillis(), images = files.mapNotNull { it.img }); saveLocal()
+        val stamp = System.currentTimeMillis()
+        val imgs = files.mapNotNull { it.img }
+        messages = messages + Msg("user", t, files = files.map { it.name to it.ext }, time = stamp, images = imgs); saveLocal()
+        if (imgs.isNotEmpty()) uploadUserImages(stamp, imgs)
         request()
+    }
+
+    /** Lưu ảnh vừa gửi lên máy chủ (nền): sau đó mở lại đoạn chat / đổi máy vẫn thấy ảnh, đồng bộ cả với web. */
+    private fun uploadUserImages(stamp: Long, imgs: List<String>) {
+        viewModelScope.launch {
+            val urls = ArrayList<String>()
+            for (d in imgs) {
+                val r = api.user("chat_image_upload", jo("data" to d))
+                val u = r.optJSONObject("image")?.optString("path").orEmpty()
+                if (r.optBoolean("ok") && u.isNotEmpty()) urls += u else return@launch   // lỗi: bỏ qua, ảnh vẫn còn trong RAM
+            }
+            if (!loggedIn) return@launch
+            if (messages.any { it.role == "user" && it.time == stamp }) {
+                messages = messages.map { if (it.role == "user" && it.time == stamp) it.copy(imageUrls = urls) else it }
+                saveLocal()
+                if (!sending && currentId.isNotEmpty()) pushCurrent()
+            }
+        }
     }
 
     fun sendText(text: String) { draft = text; send() }
@@ -456,8 +506,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** "Tạo lại" một câu trả lời: bỏ nó (và mọi tin sau) rồi hỏi lại từ tin người dùng liền trước. */
     fun regenerate(idx: Int) {
         if (sending) { say("Đang tạo phản hồi — hãy bấm Dừng trước"); return }
-        if (messages.getOrNull(idx)?.role != "assistant") return
-        messages = messages.take(idx); saveLocal(); request()
+        val m = messages.getOrNull(idx)
+        if (m?.role != "assistant") return
+        val desc = m.genDesc
+        messages = messages.take(idx); saveLocal()
+        if (m.genUrl != null && desc.isNotBlank()) {          // "Tạo lại" ảnh AI: vẽ lại đúng mô tả cũ
+            val myId = ++reqId
+            sending = true; error = null; streamText = ""
+            synchronized(streamBuf) { streamBuf.setLength(0) }
+            viewModelScope.launch { runImageGen(myId, desc) }
+        } else request()
     }
 
     /** Nút Dừng: ngừng hiển thị ngay, giữ phần chữ đã nhận (như web). */
@@ -469,6 +527,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         messages = messages + Msg("assistant", partial.ifBlank { "⏹ Đã dừng tạo phản hồi." }, time = System.currentTimeMillis())
         streamText = ""; sending = false; loaderLabel = ""; saveLocal()
         viewModelScope.launch { pushCurrent(); saveLocal() }
+    }
+
+    private val IMG_WORDS = Regex("ảnh|hình|tranh|vẽ|logo|poster|wallpaper|avatar|banner|icon|sticker|meme|picture|image|photo|draw|paint|illustration", RegexOption.IGNORE_CASE)
+
+    /** Câu có vẻ xin tạo ảnh? (lọc nhanh trên máy; máy chủ mới quyết định cuối cùng) — tránh gọi thêm cho mọi tin nhắn. */
+    private fun mightWantImage(t: String) = t.length in 3..1200 && !t.contains("```") && IMG_WORDS.containsMatchIn(t)
+
+    /** Tạo ảnh AI trên máy chủ (tải từ Pollinations về server) rồi hiện ảnh từ server về app. */
+    private suspend fun runImageGen(myId: Int, prompt: String) {
+        loaderLabel = "🎨 Đang tạo ảnh: " + prompt.take(60) + if (prompt.length > 60) "..." else ""
+        val r = api.user("image_generate", jo("prompt" to prompt))
+        if (!loggedIn || myId != reqId) return
+        loaderLabel = ""
+        val im = r.optJSONObject("image")
+        val url = im?.optString("url").orEmpty().ifEmpty { im?.optString("path").orEmpty() }
+        if (r.optBoolean("ok") && url.isNotEmpty()) {
+            val desc = im?.optString("prompt").orEmpty().ifBlank { prompt }
+            messages = messages + Msg("assistant", "🎨 $desc", time = System.currentTimeMillis(), genUrl = url, genDesc = desc)
+            streamText = ""; sending = false; saveLocal()
+            pushCurrent(); saveLocal(); refreshMe()
+        } else {
+            messages = messages + Msg("assistant", r.optString("message", "Không tạo được ảnh, thử lại sau"), true)
+            streamText = ""; sending = false; saveLocal()
+        }
     }
 
     private fun request() {
@@ -490,6 +572,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val lastIdx = messages.indexOfLast { !it.isError && it.role == "user" }
             val last = messages[lastIdx]
+            // 0) xin TẠO ẢNH ("vẽ con mèo", "tạo ảnh ...")? → máy chủ nhận diện, tạo ảnh rồi trả về (không gửi ảnh kèm theo thì mới xét)
+            if (last.apiText == null && last.images.isEmpty() && last.files.isEmpty() && mightWantImage(last.text)) {
+                loaderLabel = "Đang phân tích yêu cầu..."
+                val d = api.user("img_decide", jo("msg" to last.text))
+                if (!loggedIn || myId != reqId) return@launch
+                loaderLabel = ""
+                if (d.optBoolean("ok") && d.optBoolean("generate")) { runImageGen(myId, d.optString("prompt").ifBlank { last.text }); return@launch }
+            }
             var apiText = last.apiText
             if (apiText == null) {
                 // 1) tìm web (nút Web bật, hoặc câu hỏi có từ khóa thời sự — giống web)
@@ -513,15 +603,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (myId != reqId) return@launch
             val finalApi = apiText ?: last.text
             val lastRef = messages[lastIdx]
+            // ảnh gửi cho AI: tối đa 4 ảnh mới nhất trong ngữ cảnh (khớp giới hạn lõi Rust) → hỏi tiếp về ảnh cũ vẫn được
+            val window = messages.filter { !it.isError }.takeLast(ctxN)
+            val allow = IntArray(window.size)
+            var budget = 4
+            for (i in window.indices.reversed()) { allow[i] = minOf(budget, window[i].images.size); budget -= allow[i] }
             val ctx = JSONArray().also { a ->
-                messages.filter { !it.isError }.takeLast(ctxN).forEach {
-                    val content: Any = if (it === lastRef) {
-                        if (it.images.isEmpty()) finalApi
-                        else JSONArray().also { parts ->
-                            parts.put(JSONObject().put("type", "text").put("text", finalApi.ifBlank { "Hãy xem và mô tả ảnh đính kèm." }))
-                            it.images.forEach { u -> parts.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", u))) }
-                        }
-                    } else it.text
+                window.forEachIndexed { i, it ->
+                    val text = if (it === lastRef) finalApi else it.text
+                    val content: Any = if (allow[i] == 0) text
+                    else JSONArray().also { parts ->
+                        parts.put(JSONObject().put("type", "text").put("text", text.ifBlank { "Hãy xem và mô tả ảnh đính kèm." }))
+                        it.images.take(allow[i]).forEach { u -> parts.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", u))) }
+                    }
                     a.put(JSONObject().put("role", it.role).put("content", content))
                 }
             }.toString()

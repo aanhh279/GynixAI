@@ -13,7 +13,7 @@
 - Bảng màu **đen + đỏ** lấy nguyên từ CSS web (`--bg #050304`, `--acc #ff2d3d`…), có đủ 3 giao diện **Tối / Sáng / Hacker** (Cài đặt → Chung).
 - Màn đăng nhập, sidebar (rộng 84%, nút "Đoạn chat mới" dạng viên thuốc, thẻ người dùng + menu), thanh trên (Nâng cấp, chuông), màn chào (lời chào + chip gợi ý + ô nhập ghim đáy), ô nhập một khung bo tròn với nút **Web** / **Đính kèm** / gửi tròn ↔ dừng, bong bóng tin nhắn bo 20, nút Sao chép / Chỉnh sửa / Tạo lại, khối code, bảng markdown, khung "Hết coin".
 - Chức năng thêm cho khớp web: tìm web (DuckDuckGo, tự bật theo từ khóa), đính kèm tệp văn bản/code, Dừng, Chỉnh sửa, Tạo lại, Đổi tên / Ghim / Xuất / Xóa đoạn chat, tìm đoạn chat, Cài đặt 7 tab, chấm đỏ thông báo, avatar.
-- Chưa có (cần API phía server): tạo ảnh AI, đăng nhập Discord, quên mật khẩu OTP trong app, công thức LaTeX.
+- Chưa có (cần API phía server): đăng nhập Discord, quên mật khẩu OTP trong app, công thức LaTeX.
 
 ## Bắt buộc trước khi dùng
 Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `stream_lib.php`, `usernew.php`, `userapi.php`, `adminapi.php`). Chi tiết: `API_APP_ANDROID.md` trong Website.zip. Zip Android này không chứa code website.
@@ -61,3 +61,11 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 - Chủ team không nhập username nữa: bấm **Tạo link mời** → sao chép / chia sẻ link. Ai mở link (đã đăng nhập) và bấm **Tham gia** sẽ được cấp Pro đến hết hạn team. Link dùng được 7 ngày, tối đa bằng số slot; **Tạo link mới** làm link cũ hết hiệu lực, **Thu hồi** để tắt link.
 - Tham gia bằng POST + CSRF (không phải GET) nên bot xem trước link của Telegram/Zalo không chiếm slot.
 - **Cần cập nhật server**: thêm `join.php` (thư mục gốc, cạnh `profile.php`) và ghi đè `profile.php`, `api/billing.php`, `api/userapi.php`. Bảng `team_invites` tự tạo.
+
+## Bản v3.8 — AI đọc ảnh, tạo ảnh, hiện ảnh từ máy chủ
+- **AI đọc được ảnh**: trước đây server làm sạch `messages` chỉ giữ chữ nên ảnh bị bỏ (AI trả lời như không thấy gì). Nay server giữ ảnh data-URI (tối đa 4) và chuyển cho Gemini (`inline_data`) / OpenAI-compatible (`image_url`); model chữ thuần (DeepSeek, Groq) thì AI được báo là không đọc được ảnh. Hỏi tiếp về ảnh trước đó vẫn được (gửi lại tối đa 4 ảnh mới nhất trong ngữ cảnh). Giới hạn body server nâng 2 MB → 6 MB (4 ảnh ~2,8 MB từng bị chặn).
+- **Tạo ảnh AI**: viết "vẽ con mèo", "tạo ảnh ..." → server nhận diện (luật như web + AI chính viết prompt tiếng Anh), **tải ảnh từ Pollinations về server** (`image/animation/`) rồi app hiện ảnh từ server; có nút **Tải về** (xem toàn màn hình, lưu về máy) và **Tạo lại**. Lưu vào lịch sử cùng định dạng web (`isImage/imageUrl/imageDesc`) nên web và app thấy cùng ảnh.
+- **Hiện ảnh từ server**: ảnh AI tạo, ảnh người dùng đã gửi (lưu ở `image/chat/`, `metadata.imageUrls` như web), ảnh trong lịch sử gửi từ web, và `![mô tả](đường-dẫn)` trong câu trả lời. Chỉ tải qua HTTPS từ máy chủ GynixA.I / Pollinations; có cache RAM 24 MB.
+- **Mở lại app vào đúng đoạn chat đang xem** (lưu khi rời app; nếu bản lưu cục bộ mất thì tự tải lại đoạn đó từ server).
+- **Màn quản trị/hồ sơ không tải lại từ đầu**: quay lại màn cũ hiện ngay dữ liệu đã có (làm mới ngầm), giữ vị trí cuộn; danh sách người dùng giữ nguyên ô tìm, bộ lọc, trang đã tải khi mở chi tiết rồi quay lại.
+- **Cần cập nhật server**: thêm `api/app_image.php`; ghi đè `api/provider_db.php`, `api/stream_lib.php`, `api/userapi.php`, `api/appboot.php`. Thư mục `image/animation/` và `image/chat/` phải ghi được (chmod 755/775).

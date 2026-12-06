@@ -123,7 +123,7 @@ fun ProfileScreen(vm: AppViewModel) {
 @Composable
 fun NotificationsScreen(vm: AppViewModel) {
     Page("Thông báo", vm::back) {
-        Remote(call = { vm.api.user("notifications") }) { d, reload ->
+        Remote(id = "u:notifications", call = { vm.api.user("notifications") }) { d, reload ->
             val rows = d.optJSONArray("notifications").objs()
             if (rows.isEmpty()) GCard { Text("Chưa có thông báo nào", color = Muted) }
             else {
@@ -154,7 +154,7 @@ fun ApiKeysScreen(vm: AppViewModel) {
     var del by remember { mutableStateOf<org.json.JSONObject?>(null) }
     val clip = LocalClipboardManager.current
     Page("API key của tôi", vm::back) {
-        Remote(call = { vm.api.user("api_keys") }) { d, reload ->
+        Remote(id = "u:api_keys", call = { vm.api.user("api_keys") }) { d, reload ->
             GCard {
                 Text("Gọi GynixA.I từ code của bạn (chuẩn OpenAI):", color = Muted, fontSize = 13.sp)
                 Text("$SERVER/api/v1/chat/completions", fontSize = 13.sp, color = Accent, modifier = Modifier.padding(top = 4.dp))
@@ -240,7 +240,7 @@ fun UpgradeScreen(vm: AppViewModel) {
         }
         if (data != null) GOutlined("＋ Nạp tiền vào ví", Modifier.fillMaxWidth()) { askAmount = true }
         SectionTitle("ĐƠN HÀNG GẦN ĐÂY")
-        Remote(key = ordersTick, call = { vm.api.user("orders") }) { d, reload ->
+        Remote(id = "u:orders", key = ordersTick, call = { vm.api.user("orders") }) { d, reload ->
             val rows = d.optJSONArray("orders").objs()
             if (rows.isEmpty()) Text("Chưa có đơn nào", color = Muted, modifier = Modifier.padding(4.dp))
             rows.forEach { o ->
@@ -295,7 +295,7 @@ fun UpgradeScreen(vm: AppViewModel) {
 @Composable
 fun CoinLogScreen(vm: AppViewModel) {
     Page("Lịch sử coin", vm::back) {
-        Remote(call = { vm.api.user("coins_log", jo("limit" to 60)) }) { d, _ ->
+        Remote(id = "u:coins_log", call = { vm.api.user("coins_log", jo("limit" to 60)) }) { d, _ ->
             val rows = d.optJSONArray("log").objs()
             if (rows.isEmpty()) GCard { Text("Chưa có lượt sử dụng nào", color = Muted) }
             rows.forEach { r ->
@@ -367,7 +367,7 @@ fun TeamScreen(vm: AppViewModel) {
     val clip = LocalClipboardManager.current
     val ctx = LocalContext.current
     Page("Team One Bro", vm::back) {
-        Remote(call = { vm.api.user("team") }) { d, reload ->
+        Remote(id = "u:team", call = { vm.api.user("team") }) { d, reload ->
             val t = d.optJSONObject("team") ?: org.json.JSONObject().put("role", "none")
             when (t.str("role")) {
                 "owner" -> {

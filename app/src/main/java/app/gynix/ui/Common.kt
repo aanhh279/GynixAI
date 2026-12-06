@@ -107,10 +107,13 @@ fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.(
 /** Khung trang con: thanh tiêu đề + nút quay lại + nội dung cuộn dọc. */
 @Composable
 fun Page(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    // nhớ vị trí cuộn theo tiêu đề trang: quay lại từ trang con thì đứng đúng chỗ cũ
+    val scroll = rememberScrollState(ScreenCache.scroll[title] ?: 0)
+    DisposableEffect(title) { onDispose { ScreenCache.scroll[title] = scroll.value } }
     Column(Modifier.fillMaxSize()) {
         TopBar(title, onBack, actions)
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), content = content
         )
     }
@@ -282,15 +285,34 @@ fun GField(
     }
 }
 
-/** Tải dữ liệu từ máy chủ, hiện vòng xoay / lỗi + nút thử lại; content nhận (dữ liệu, hàm tải lại). */
+/** Bộ nhớ đệm RAM cho các màn tải từ máy chủ (quản trị, thông báo...): quay lại màn cũ hiện NGAY dữ liệu đã có, cập nhật ngầm phía sau. Xóa khi đăng xuất. */
+object ScreenCache {
+    val data = HashMap<String, JSONObject>()
+    val scroll = HashMap<String, Int>()
+    /** Danh sách người dùng (admin): giữ ô tìm, bộ lọc, danh sách và trang đã tải khi mở chi tiết rồi quay lại. */
+    class UsersState {
+        var q by mutableStateOf("")
+        var filter by mutableStateOf("all")
+        var users by mutableStateOf(listOf<JSONObject>())
+        var total by mutableIntStateOf(0)
+        var page by mutableIntStateOf(0)
+        var loadedKey = ""
+    }
+    var adminUsers = UsersState(); private set
+    fun clear() { data.clear(); scroll.clear(); adminUsers = UsersState() }
+}
+
+/** Tải dữ liệu từ máy chủ; content nhận (dữ liệu, hàm tải lại). Có dữ liệu cũ (cache) → hiện luôn, không vòng xoay; id = tên thao tác để phân biệt màn. */
 @Composable
-fun Remote(key: Any? = Unit, call: suspend () -> JSONObject, content: @Composable (JSONObject, () -> Unit) -> Unit) {
+fun Remote(id: String = "", key: Any? = Unit, call: suspend () -> JSONObject, content: @Composable (JSONObject, () -> Unit) -> Unit) {
+    val cid = if (id.isEmpty()) "" else "$id|$key"
     var tick by remember { mutableIntStateOf(0) }
-    var data by remember(key) { mutableStateOf<JSONObject?>(null) }
+    var data by remember(key) { mutableStateOf<JSONObject?>(if (cid.isEmpty()) null else ScreenCache.data[cid]) }
     var err by remember(key) { mutableStateOf<String?>(null) }
     LaunchedEffect(key, tick) {
         val r = call()
-        if (r.optBoolean("ok")) { data = r; err = null } else err = r.optString("message", "Lỗi tải dữ liệu")
+        if (r.optBoolean("ok")) { data = r; err = null; if (cid.isNotEmpty()) ScreenCache.data[cid] = r }
+        else if (data == null) err = r.optString("message", "Lỗi tải dữ liệu")   // đã có dữ liệu cũ thì giữ nguyên, không báo lỗi
     }
     val d = data
     val e = err

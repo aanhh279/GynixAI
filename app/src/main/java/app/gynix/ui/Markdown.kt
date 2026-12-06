@@ -43,6 +43,7 @@ private sealed interface Blk {
     class Quote(val text: String) : Blk
     class Code(val lang: String, val code: String) : Blk
     class Table(val rows: List<List<String>>) : Blk
+    class Img(val alt: String, val url: String) : Blk
     object Rule : Blk
 }
 
@@ -51,6 +52,8 @@ private val UL_RE = Regex("^(\\s*)[-*+]\\s+(.*)$")
 private val OL_RE = Regex("^(\\s*)(\\d+)[.)]\\s+(.*)$")
 private val HR_RE = Regex("^\\s*(-{3,}|\\*{3,}|_{3,})\\s*$")
 private val SEP_RE = Regex("^\\s*\\|?\\s*:?-{2,}:?\\s*(\\|\\s*:?-{2,}:?\\s*)*\\|?\\s*$")
+
+private val IMG_RE = Regex("^\\s*!\\[([^\\]]*)\\]\\(([^)\\s]+)(?:\\s+\"[^\"]*\")?\\)\\s*$")
 
 private fun splitRow(l: String): List<String> = l.trim().trim('|').split("|").map { it.trim() }
 
@@ -73,6 +76,8 @@ private fun parse(src: String): List<Blk> {
             i++; continue
         }
         if (l.isBlank()) { flush(); i++; continue }
+        val im = IMG_RE.find(l)
+        if (im != null) { flush(); out += Blk.Img(im.groupValues[1], im.groupValues[2]); i++; continue }
         val h = H_RE.find(l)
         if (h != null) { flush(); out += Blk.Head(h.groupValues[1].length, h.groupValues[2]); i++; continue }
         if (HR_RE.matches(l)) { flush(); out += Blk.Rule; i++; continue }
@@ -146,6 +151,7 @@ fun RichText(text: String, color: Color = TextMain) {
                 }
                 is Blk.Rule -> HorizontalDivider(color = Br, modifier = Modifier.padding(vertical = 4.dp))
                 is Blk.Table -> TableBlock(b.rows, color)
+                is Blk.Img -> MdImage(b.alt, b.url)
                 is Blk.Code -> CodeBlock(b.lang, b.code)
             }
         }

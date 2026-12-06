@@ -45,6 +45,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onResume() { super.onResume(); vm.checkSession() }
+    /** Rời app (nút thoát / chuyển app) → lưu đoạn chat đang xem để mở lại đúng đoạn đó. */
+    override fun onStop() { vm.persistNow(); super.onStop() }
 }
 
 @Composable

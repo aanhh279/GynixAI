@@ -278,12 +278,20 @@ private fun MessageRow(vm: AppViewModel, idx: Int, m: Msg, isLast: Boolean) {
                     if (m.text.isNotEmpty()) SelectionContainer { Text(m.text, fontSize = 14.sp, lineHeight = 24.sp, color = TextMain) }
                     if (m.images.isNotEmpty()) Row(Modifier.padding(top = if (m.text.isNotEmpty()) 6.dp else 0.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         m.images.forEach { ImageThumb(it, 120.dp, null) }
+                    } else if (m.imageUrls.isNotEmpty()) {
+                        // ảnh đã lưu trên máy chủ (mở lại app / đoạn chat cũ / gửi từ web)
+                        var viewing by remember { mutableStateOf<String?>(null) }
+                        Row(Modifier.padding(top = if (m.text.isNotEmpty()) 6.dp else 0.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            m.imageUrls.forEach { u -> ImageStore.resolve(u)?.let { real -> RemoteThumb(real, 120.dp) { viewing = real } } }
+                        }
+                        viewing?.let { ImageLightbox(it) { viewing = null } }
                     }
-                    val chips = m.files.filter { it.second != "img" || m.images.isEmpty() }
+                    val chips = m.files.filter { it.second != "img" || (m.images.isEmpty() && m.imageUrls.isEmpty()) }
                     if (chips.isNotEmpty()) Column(Modifier.padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         chips.forEach { (name, ext) -> FileChip(name, ext, null) }
                     }
-                } else RichText(m.text)
+                } else if (m.genUrl != null) GenImageBlock(m.genUrl, m.genDesc, if (isLast && !vm.sending) ({ vm.regenerate(idx) }) else null)
+                else RichText(m.text)
             }
             if (time.isNotEmpty()) Text(time, color = Muted, fontSize = 10.sp, modifier = Modifier.padding(start = 2.dp, top = 2.dp))
             Row(Modifier.padding(top = 2.dp)) {
@@ -291,7 +299,7 @@ private fun MessageRow(vm: AppViewModel, idx: Int, m: Msg, isLast: Boolean) {
                 if (isUser) ActBtn(GI.Edit) { vm.startEdit(idx) } else {
                     ActBtn(GI.Refresh) { vm.regenerate(idx) }
                     ActBtn(GI.Share) {
-                        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, m.text) }, "Chia sẻ câu trả lời"))
+                        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, if (m.genUrl != null) "${m.genDesc}\n${m.genUrl}" else m.text) }, "Chia sẻ câu trả lời"))
                     }
                 }
             }

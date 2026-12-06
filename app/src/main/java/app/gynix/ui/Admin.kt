@@ -21,7 +21,7 @@ import org.json.JSONObject
 @Composable
 fun AdminHome(vm: AppViewModel) {
     Page("Quản trị hệ thống", vm::back) {
-        Remote(call = { vm.api.admin("dashboard") }) { d, _ ->
+        Remote(id = "a:dashboard", call = { vm.api.admin("dashboard") }) { d, _ ->
             val st = d.optJSONObject("stats") ?: JSONObject()
             listOf(
                 "👥 Người dùng" to st.num("users_total"), "⭐ Gói Pro" to st.num("users_pro"),
@@ -64,11 +64,12 @@ fun AdminHome(vm: AppViewModel) {
 
 @Composable
 fun AdminUsers(vm: AppViewModel) {
-    var q by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf("all") }
-    var users by remember { mutableStateOf(listOf<JSONObject>()) }
-    var total by remember { mutableIntStateOf(0) }
-    var page by remember { mutableIntStateOf(0) }
+    val st = ScreenCache.adminUsers
+    var q by st::q
+    var filter by st::filter
+    var users by st::users
+    var total by st::total
+    var page by st::page
     var loading by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -83,7 +84,16 @@ fun AdminUsers(vm: AppViewModel) {
             total = r.optInt("total"); page = p; err = null
         } else err = r.optString("message", "Lỗi tải danh sách")
     }
-    LaunchedEffect(q, filter) { delay(300); load(1) }
+    LaunchedEffect(q, filter) {
+        val k = "$q|$filter"
+        if (users.isNotEmpty() && st.loadedKey == k) {
+            // quay lại từ trang chi tiết: giữ nguyên danh sách + vị trí, chỉ làm mới ngầm trang đầu (không vòng xoay)
+            val r = vm.api.admin("users", jo("q" to q.trim(), "filter" to filter, "page" to 1, "per_page" to 20))
+            if (r.optBoolean("ok")) { val l = r.optJSONArray("users").objs(); users = l + users.drop(l.size); total = r.optInt("total") }
+            return@LaunchedEffect
+        }
+        delay(300); load(1); st.loadedKey = k
+    }
 
     Page("Người dùng", vm::back) {
         OutlinedTextField(q, { q = it }, label = { Text("Tìm theo tên hoặc email") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
@@ -123,7 +133,7 @@ fun AdminUserDetail(vm: AppViewModel) {
     val name = vm.adminTarget
     var dlg by remember { mutableStateOf("") }
     Page(name, vm::back) {
-        Remote(key = name, call = { vm.api.admin("user", jo("target_user" to name)) }) { d, reload ->
+        Remote(id = "a:user", key = name, call = { vm.api.admin("user", jo("target_user" to name)) }) { d, reload ->
             val u = d.optJSONObject("user") ?: JSONObject()
             fun adm(action: String, params: JSONObject = jo("target_user" to name)) = vm.run({ vm.api.admin(action, params) }) { reload() }
             val banned = u.optInt("is_banned") == 1
@@ -238,7 +248,7 @@ fun AdminChatView(vm: AppViewModel) {
 fun AdminNotifs(vm: AppViewModel) {
     var dlg by remember { mutableStateOf("") }
     Page("Thông báo hệ thống", vm::back) {
-        Remote(call = { vm.api.admin("notifications") }) { d, reload ->
+        Remote(id = "a:notifications", call = { vm.api.admin("notifications") }) { d, reload ->
             GButton("＋  Gửi thông báo mới", Modifier.fillMaxWidth()) { dlg = "send" }
             GOutlined("Xóa toàn bộ thông báo", Modifier.fillMaxWidth(), danger = true) { dlg = "clear" }
             d.optJSONArray("notifications").objs().forEach { n ->
@@ -274,7 +284,7 @@ fun AdminTrial(vm: AppViewModel) {
     var made by remember { mutableStateOf(listOf<String>()) }
     val clip = LocalClipboardManager.current
     Page("Key dùng thử Pro", vm::back) {
-        Remote(call = { vm.api.admin("trial_keys") }) { d, reload ->
+        Remote(id = "a:trial_keys", call = { vm.api.admin("trial_keys") }) { d, reload ->
             GButton("＋  Tạo key mới", Modifier.fillMaxWidth()) { dlg = true }
             GOutlined("Xóa các key đã dùng", Modifier.fillMaxWidth()) { vm.run({ vm.api.admin("del_used_trial_keys") }) { reload() } }
             d.optJSONArray("keys").objs().forEach { k ->
@@ -308,7 +318,7 @@ fun AdminProvKeys(vm: AppViewModel) {
     var dlg by remember { mutableStateOf(false) }
     var del by remember { mutableStateOf<JSONObject?>(null) }
     Page("Key nhà cung cấp AI", vm::back) {
-        Remote(call = { vm.api.admin("provider_keys") }) { d, reload ->
+        Remote(id = "a:provider_keys", call = { vm.api.admin("provider_keys") }) { d, reload ->
             GCard { Text("Key đầy đủ không bao giờ hiển thị trong app, chỉ thấy 4 ký tự cuối.", color = Muted, fontSize = 13.sp) }
             GButton("＋  Thêm key", Modifier.fillMaxWidth()) { dlg = true }
             d.optJSONArray("keys").objs().forEach { k ->
@@ -347,7 +357,7 @@ fun AdminOrders(vm: AppViewModel) {
                 FilterChip(selected = status == k, onClick = { status = k }, label = { Text(label) })
             }
         }
-        Remote(key = status, call = { vm.api.admin("orders", jo("status" to status)) }) { d, reload ->
+        Remote(id = "a:orders", key = status, call = { vm.api.admin("orders", jo("status" to status)) }) { d, reload ->
             val rows = d.optJSONArray("orders").objs()
             if (rows.isEmpty()) Text("Không có đơn nào", color = Muted)
             rows.forEach { o ->
@@ -383,7 +393,7 @@ fun AdminOrders(vm: AppViewModel) {
 @Composable
 fun AdminSettings(vm: AppViewModel) {
     Page("Cài đặt", vm::back) {
-        Remote(call = { vm.api.admin("settings") }) { d, reload ->
+        Remote(id = "a:settings", call = { vm.api.admin("settings") }) { d, reload ->
             val s = d.optJSONObject("settings") ?: JSONObject()
             GCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -407,7 +417,7 @@ fun AdminSettings(vm: AppViewModel) {
 @Composable
 fun AdminAudit(vm: AppViewModel) {
     Page("Nhật ký quản trị", vm::back) {
-        Remote(call = { vm.api.admin("audit") }) { d, _ ->
+        Remote(id = "a:audit", call = { vm.api.admin("audit") }) { d, _ ->
             d.optJSONArray("audit").objs().forEach { a ->
                 GCard {
                     Row {
@@ -428,7 +438,7 @@ fun AdminAiMain(vm: AppViewModel) {
     var keyDlg by remember { mutableStateOf(false) }
     var addTier by remember { mutableStateOf("") }   // "" = đóng; "free" / "paid" = đang thêm model Google
     Page("AI chính", vm::back) {
-        Remote(call = { vm.api.admin("ai_main") }) { d, reload ->
+        Remote(id = "a:ai_main", call = { vm.api.admin("ai_main") }) { d, reload ->
             GCard {
                 Text("Model chính (mặc định cho mọi người dùng)", color = Muted, fontSize = 12.sp)
                 Text(d.str("main_model_name").ifEmpty { "Chưa đặt" }, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))

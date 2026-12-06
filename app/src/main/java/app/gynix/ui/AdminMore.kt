@@ -21,7 +21,7 @@ private fun formJson(f: Map<String, String>): JSONObject = JSONObject().also { o
 fun AdminCoin(vm: AppViewModel) {
     var dlg by remember { mutableStateOf(false) }
     Page("Giá & Coin", vm::back) {
-        Remote(call = { vm.api.admin("settings") }) { d, reload ->
+        Remote(id = "a:settings", call = { vm.api.admin("settings") }) { d, reload ->
             val s = d.optJSONObject("settings") ?: JSONObject()
             fun v(k: String, def: String): String = s.str(k).ifEmpty { def }
             GCard {
@@ -63,7 +63,7 @@ fun AdminPlans(vm: AppViewModel) {
     var edit by remember { mutableStateOf<JSONObject?>(null) }   // JSONObject() rỗng = tạo mới
     var del by remember { mutableStateOf<JSONObject?>(null) }
     Page("Gói thanh toán", vm::back) {
-        Remote(call = { vm.api.admin("plans") }) { d, reload ->
+        Remote(id = "a:plans", call = { vm.api.admin("plans") }) { d, reload ->
             fun save(p: JSONObject, active: Boolean) = vm.run({
                 vm.api.admin("bp_save", jo(
                     "id" to p.optInt("id"), "code" to p.str("code"), "name" to p.str("name"), "kind" to p.str("kind"),
@@ -125,7 +125,7 @@ fun AdminMethods(vm: AppViewModel) {
     var form by remember { mutableStateOf<Pair<String, JSONObject?>?>(null) }   // (loại cổng, cổng đang sửa hoặc null = tạo mới)
     var del by remember { mutableStateOf<JSONObject?>(null) }
     Page("Cổng thanh toán", vm::back) {
-        Remote(call = { vm.api.admin("methods") }) { d, reload ->
+        Remote(id = "a:methods", call = { vm.api.admin("methods") }) { d, reload ->
             val kinds = d.optJSONObject("kinds") ?: JSONObject()
             fun kindLabel(k: String): String = kinds.optJSONObject(k)?.str("label").orEmpty().ifEmpty { k }
             GCard { Text("Thông tin bí mật (token webhook…) không bao giờ hiển thị trong app. Khi sửa, để trống ô bí mật = giữ nguyên giá trị cũ.", color = Muted, fontSize = 12.sp) }
@@ -183,7 +183,7 @@ fun AdminModels(vm: AppViewModel) {
     var dlg by remember { mutableStateOf("") }
     var target by remember { mutableStateOf<JSONObject?>(null) }
     Page("Model AI", vm::back) {
-        Remote(call = { vm.api.admin("models") }) { d, reload ->
+        Remote(id = "a:models", call = { vm.api.admin("models") }) { d, reload ->
             GButton("＋  Thêm model", Modifier.fillMaxWidth()) { target = null; dlg = "add" }
             GOutlined("🔄  Đồng bộ danh sách từ OpenRouter", Modifier.fillMaxWidth()) { dlg = "sync" }
             d.optJSONArray("models").objs().forEach { m ->
@@ -237,7 +237,7 @@ fun AdminDev(vm: AppViewModel) {
     var limits by remember { mutableStateOf<JSONObject?>(null) }
     var del by remember { mutableStateOf<JSONObject?>(null) }
     Page("API Developer", vm::back) {
-        Remote(call = { vm.api.admin("settings") }) { d, reload ->
+        Remote(id = "a:settings", call = { vm.api.admin("settings") }) { d, reload ->
             val s = d.optJSONObject("settings") ?: JSONObject()
             fun v(k: String, def: String): String = s.str(k).ifEmpty { def }
             GCard {
@@ -265,7 +265,7 @@ fun AdminDev(vm: AppViewModel) {
             ) { f -> vm.run({ vm.api.admin("dev_save_settings", formJson(f)) }) { reload() } }
         }
         SectionTitle("KEY CỦA NGƯỜI DÙNG")
-        Remote(call = { vm.api.admin("dev_keys") }) { d, reload ->
+        Remote(id = "a:dev_keys", call = { vm.api.admin("dev_keys") }) { d, reload ->
             val keys = d.optJSONArray("keys").objs()
             if (keys.isEmpty()) Text("Chưa có key nào", color = Muted)
             keys.forEach { k ->
@@ -299,7 +299,7 @@ fun AdminDev(vm: AppViewModel) {
 fun AdminTeams(vm: AppViewModel) {
     var del by remember { mutableStateOf<JSONObject?>(null) }
     Page("Team", vm::back) {
-        Remote(call = { vm.api.admin("teams") }) { d, reload ->
+        Remote(id = "a:teams", call = { vm.api.admin("teams") }) { d, reload ->
             val teams = d.optJSONArray("teams").objs()
             if (teams.isEmpty()) GCard { Text("Chưa có team nào", color = Muted) }
             teams.forEach { t ->
