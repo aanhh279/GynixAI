@@ -13,6 +13,7 @@ fun Router(vm: AppViewModel) {
         "apikeys" -> ApiKeysScreen(vm)
         "upgrade" -> UpgradeScreen(vm)
         "coinlog" -> CoinLogScreen(vm)
+        "team" -> TeamScreen(vm)
         "security" -> SecurityScreen(vm)
         "admin" -> if (admin) AdminHome(vm) else ChatScreen(vm)
         "admin/users" -> if (admin) AdminUsers(vm) else ChatScreen(vm)

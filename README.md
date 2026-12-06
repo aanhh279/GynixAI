@@ -51,3 +51,13 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 - Gửi dạng `content` = mảng `[{type:"text"},{type:"image_url", image_url:{url:"data:image/jpeg;base64,…"}}]` (chuẩn OpenAI/Gemini-compat) — chỉ **data URI**, không nhận link ảnh từ xa. Lõi Rust kiểm tra: ≤ 4 ảnh, ≤ 1.000.000 ký tự base64/ảnh, body ≤ 4 MB, chỉ role user mang ảnh (thêm test `image_messages_validation`).
 - Ảnh chỉ giữ trong RAM: mở lại app/đoạn chat cũ chỉ còn chip "🖼️ tên ảnh".
 - **Cần server hỗ trợ**: `stream_lib.php` phải nhận `messages[].content` dạng mảng và chuyển tiếp cho model có vision; nếu server chỉ nhận chuỗi thì ảnh sẽ bị bỏ qua hoặc báo lỗi.
+
+## Bản v3.6 — Team One Bro
+- Trang cá nhân: thẻ **Team One Bro** (chủ team thấy thanh % slot đã dùng + số thành viên/slot, thành viên thấy hạn team) và mục menu **Team One Bro**.
+- Màn **Team**: chủ team xem slot còn trống, hạn team, danh sách thành viên, thêm/xóa thành viên; thành viên có nút Rời team; người chưa có team thấy nút Mua gói Team.
+- **Cần cập nhật server**: ghi đè `api/userapi.php` (thêm action `team`, `team_add`, `team_remove`, `team_leave`).
+
+## Bản v3.7 — Link mời Team One Bro
+- Chủ team không nhập username nữa: bấm **Tạo link mời** → sao chép / chia sẻ link. Ai mở link (đã đăng nhập) và bấm **Tham gia** sẽ được cấp Pro đến hết hạn team. Link dùng được 7 ngày, tối đa bằng số slot; **Tạo link mới** làm link cũ hết hiệu lực, **Thu hồi** để tắt link.
+- Tham gia bằng POST + CSRF (không phải GET) nên bot xem trước link của Telegram/Zalo không chiếm slot.
+- **Cần cập nhật server**: thêm `join.php` (thư mục gốc, cạnh `profile.php`) và ghi đè `profile.php`, `api/billing.php`, `api/userapi.php`. Bảng `team_invites` tự tạo.

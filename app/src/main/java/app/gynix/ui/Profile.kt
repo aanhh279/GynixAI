@@ -46,9 +46,12 @@ fun ProfileScreen(vm: AppViewModel) {
     var avatar by remember { mutableStateOf<String?>(null) }
     var dlg by remember { mutableStateOf("") }
     var unread by remember { mutableIntStateOf(0) }
+    var team by remember { mutableStateOf<org.json.JSONObject?>(null) }
 
     LaunchedEffect(Unit) {
         vm.refreshMe()
+        val t = vm.api.user("team")
+        if (t.optBoolean("ok")) team = t.optJSONObject("team")
         val r = vm.api.user("me", jo("avatar" to true))
         if (r.optBoolean("ok")) avatar = r.str("avatar_url").ifEmpty { null }
         val n = vm.api.user("notifications")
@@ -93,6 +96,8 @@ fun ProfileScreen(vm: AppViewModel) {
             }
         }
 
+        team?.let { t -> if (t.str("role") != "none") TeamSummaryCard(t) { vm.go("team") } }
+
         SectionTitle("TÀI KHOẢN")
         MenuRow("🔔", "Thông báo", badge = if (unread > 0) "$unread mới" else null) { vm.go("notifs") }
         if (vm.isPro) MenuRow("⭐", "Gói Pro & đơn hàng", "Gia hạn, nạp tiền, lịch sử đơn") { vm.go("upgrade") }
@@ -100,6 +105,7 @@ fun ProfileScreen(vm: AppViewModel) {
             MenuRow("⭐", "Nâng cấp Pro & thanh toán", "Gói, nạp tiền, đơn hàng") { vm.go("upgrade") }
             MenuRow("🎟", "Nhập key Pro") { dlg = "redeem" }   // tài khoản Pro không cần nhập key nữa
         }
+        MenuRow("🤝", "Team One Bro", "Thành viên, slot, hạn team") { vm.go("team") }
         MenuRow("🧾", "Lịch sử sử dụng coin") { vm.go("coinlog") }
         SectionTitle("NÂNG CAO")
         MenuRow("🔑", "API key của tôi", "Dùng GynixA.I trong ứng dụng của bạn") { vm.go("apikeys") }
@@ -334,4 +340,111 @@ private fun tidyBody(s: String): String {
     if (t.contains('\n')) return t
     return t.replace(Regex("(?<![\\p{So}\\p{Sk}\\uFE0F])\\s+(?=(?:[\\p{So}\\p{Sk}\\uFE0F]+\\s*)?\\*\\*(?:[IVX]+|\\d+)[.)]\\s)"), "\n\n")
         .replace(Regex("\\s+-\\s+(?=\\S)"), "\n- ")
+}
+
+
+/** Thẻ tóm tắt Team One Bro ở Trang cá nhân: chủ team thấy % slot đã dùng, thành viên thấy hạn team. */
+@Composable
+fun TeamSummaryCard(t: org.json.JSONObject, onClick: () -> Unit) {
+    GCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🤝 Team One Bro", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Tag(if (t.str("role") == "owner") "CHỦ TEAM" else "THÀNH VIÊN", Warn)
+        }
+        if (t.str("role") == "owner") {
+            val pct = t.optInt("percent")
+            LinearProgressIndicator(progress = { (pct / 100f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), color = Warn, trackColor = PanelHi)
+            KV("Thành viên", "${t.optInt("used")}/${t.optInt("slots")} ($pct%)")
+        }
+        KV("Còn lại", if (t.optBoolean("alive")) "${t.optInt("days_left")} ngày (đến ${t.str("expires_at")})" else "Đã hết hạn", if (t.optBoolean("alive")) TextMain else Danger)
+    }
+}
+
+@Composable
+fun TeamScreen(vm: AppViewModel) {
+    var del by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var leave by remember { mutableStateOf(false) }
+    val clip = LocalClipboardManager.current
+    val ctx = LocalContext.current
+    Page("Team One Bro", vm::back) {
+        Remote(call = { vm.api.user("team") }) { d, reload ->
+            val t = d.optJSONObject("team") ?: org.json.JSONObject().put("role", "none")
+            when (t.str("role")) {
+                "owner" -> {
+                    val alive = t.optBoolean("alive")
+                    val pct = t.optInt("percent")
+                    GCard {
+                        Text(t.str("name"), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        LinearProgressIndicator(progress = { (pct / 100f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), color = Warn, trackColor = PanelHi)
+                        KV("Slot đã dùng", "${t.optInt("used")}/${t.optInt("slots")} ($pct%)")
+                        KV("Slot còn trống", (t.optInt("slots") - t.optInt("used")).coerceAtLeast(0).toString())
+                        KV("Hết hạn", t.str("expires_at") + if (alive) "  ·  còn ${t.optInt("days_left")} ngày" else "  ·  đã hết hạn", if (alive) TextMain else Danger)
+                    }
+                    val inv = t.optJSONObject("invite")
+                    SectionTitle("LINK MỜI")
+                    GCard {
+                        if (inv != null) {
+                            Text(inv.str("url"), color = Accent, fontSize = 13.sp)
+                            Text("Hết hạn ${inv.str("expires_at")} · ai mở link và bấm \"Tham gia\" sẽ vào team", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                GButton("Sao chép", Modifier.weight(1f)) { clip.setText(AnnotatedString(inv.str("url"))); vm.say("Đã sao chép link mời") }
+                                GOutlined("Chia sẻ", Modifier.weight(1f)) {
+                                    val i = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(android.content.Intent.EXTRA_TEXT, "Vào Team One Bro của mình để dùng Pro: " + inv.str("url"))
+                                    }
+                                    ctx.startActivity(android.content.Intent.createChooser(i, "Chia sẻ link mời").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                                TextButton({ vm.run({ vm.api.user("team_invite") }) { reload() } }) { Text("Tạo link mới") }
+                                TextButton({ vm.run({ vm.api.user("team_invite_revoke") }) { reload() } }) { Text("Thu hồi", color = Danger) }
+                            }
+                        } else {
+                            Text("Tạo link rồi gửi cho bạn bè — ai mở link và bấm \"Tham gia\" sẽ được cấp Pro đến hết hạn team (link dùng được 7 ngày, tối đa ${t.optInt("slots")} thành viên).", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+                            GButton("＋  Tạo link mời", Modifier.fillMaxWidth(), enabled = alive) { vm.run({ vm.api.user("team_invite") }) { reload() } }
+                        }
+                    }
+                    SectionTitle("THÀNH VIÊN")
+                    val mem = t.optJSONArray("members").objs()
+                    if (mem.isEmpty()) GCard { Text("Chưa có thành viên nào", color = Muted) }
+                    mem.forEach { m ->
+                        GCard {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(m.str("username"), fontWeight = FontWeight.SemiBold)
+                                    if (m.str("plan_expire_date").isNotEmpty()) Text("Pro đến ${m.str("plan_expire_date")}", color = Muted, fontSize = 12.sp)
+                                }
+                                TextButton({ del = m }) { Text("Xóa", color = Danger) }
+                            }
+                        }
+                    }
+                    Text("Gia hạn team bằng cách mua lại gói Team ở mục Nâng cấp Pro & thanh toán — hạn mới áp dụng cho mọi thành viên.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(4.dp))
+                    del?.let { m ->
+                        ConfirmDialog("Xóa ${m.str("username")} khỏi team?", "Quyền Pro do team cấp cho người này sẽ bị thu hồi.", "Xóa", true, { del = null }) {
+                            vm.run({ vm.api.user("team_remove", jo("member_id" to m.optInt("user_id"))) }) { reload() }
+                        }
+                    }
+                }
+                "member" -> {
+                    GCard {
+                        Text(t.str("name"), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        KV("Chủ team", t.str("owner"))
+                        KV("Pro đến", t.str("expires_at") + if (t.optBoolean("alive")) "  ·  còn ${t.optInt("days_left")} ngày" else "")
+                    }
+                    GOutlined("Rời team", Modifier.fillMaxWidth(), danger = true) { leave = true }
+                    if (leave) ConfirmDialog("Rời team?", "Quyền Pro do team cấp sẽ bị thu hồi.", "Rời team", true, { leave = false }) {
+                        vm.run({ vm.api.user("team_leave") }) { vm.reloadMe(); vm.back() }
+                    }
+                }
+                else -> {
+                    GCard {
+                        Text("Team One Bro", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("Chia sẻ Pro có thời hạn cho bạn bè: bạn là chủ team, gửi link mời và tất cả cùng dùng Pro đến hết hạn của team.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    GButton("Mua gói Team", Modifier.fillMaxWidth()) { vm.go("upgrade") }
+                }
+            }
+        }
+    }
 }

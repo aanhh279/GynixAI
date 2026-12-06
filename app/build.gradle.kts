@@ -10,8 +10,8 @@ android {
         applicationId = "app.gynix"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "3.5"
+        versionCode = 8
+        versionName = "3.7"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     buildTypes { release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
