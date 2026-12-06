@@ -69,3 +69,10 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 - **Mở lại app vào đúng đoạn chat đang xem** (lưu khi rời app; nếu bản lưu cục bộ mất thì tự tải lại đoạn đó từ server).
 - **Màn quản trị/hồ sơ không tải lại từ đầu**: quay lại màn cũ hiện ngay dữ liệu đã có (làm mới ngầm), giữ vị trí cuộn; danh sách người dùng giữ nguyên ô tìm, bộ lọc, trang đã tải khi mở chi tiết rồi quay lại.
 - **Cần cập nhật server**: thêm `api/app_image.php`; ghi đè `api/provider_db.php`, `api/stream_lib.php`, `api/userapi.php`, `api/appboot.php`. Thư mục `image/animation/` và `image/chat/` phải ghi được (chmod 755/775).
+
+## Bản v3.9 — Nạp thẻ cào ngay trong app
+- Màn **Nâng cấp & thanh toán** có nút **💳 Nạp bằng thẻ cào** (hiện khi admin đã bật cổng thẻ cào): chọn nhà mạng + mệnh giá, nhập seri + mã thẻ → app gửi lên server, server gửi cho cổng đổi thẻ, app tự theo dõi kết quả (4 giây/lần) và báo số tiền đã cộng vào ví. Không mở link.
+- Server dùng API đổi thẻ chuẩn "chargingws/v2" (thesieure.com, doithe1s, gachthe1s, cardvip... cùng kiểu). Cấu hình ở Admin → Thanh toán → cổng loại **Thẻ cào**: địa chỉ API, Partner ID, Partner Key, % giá trị thẻ cộng vào ví (mặc định 80), % còn lại khi thẻ sai mệnh giá (mặc định 50). Callback khai báo ở nhà cung cấp: `https://<domain>/pay/card.php`.
+- An toàn: mã thẻ lưu mã hóa và xóa ngay khi có kết quả; tiền chỉ cộng đúng 1 lần (dù callback và app tra cứu cùng lúc); 8 lần gửi thẻ/giờ/người; chặn gửi trùng seri; đơn thẻ đang chờ không hủy được.
+- Sửa luôn: hộp thông tin thanh toán chuyển khoản trước đây KHÔNG hiện số tài khoản/nội dung (bỏ qua mảng `lines`) — nay hiện đủ, chạm để sao chép và hiện mã QR. Admin app thêm/sửa cổng thanh toán được (server trả `kinds`).
+- **Cập nhật server**: thêm `api/card.php`, `pay/card.php`; ghi đè `api/billing.php`, `api/userapi.php`, `api/adminapi.php`, `admin_billing_tabs.php`. Lần đầu có người mở màn thanh toán, server tự tạo bảng `pay_cards`, nâng cột `pay_methods.kind` và tạo sẵn cổng "Nạp thẻ cào" (đang tắt).

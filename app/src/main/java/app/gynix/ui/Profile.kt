@@ -201,6 +201,8 @@ fun UpgradeScreen(vm: AppViewModel) {
     var err by remember { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf<org.json.JSONObject?>(null) }   // yêu cầu đang chờ chọn cổng thanh toán
     var askAmount by remember { mutableStateOf(false) }
+    var showCard by remember { mutableStateOf(false) }
+    val clip = LocalClipboardManager.current
     var order by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var ordersTick by remember { mutableIntStateOf(0) }
     val uri = LocalUriHandler.current
@@ -211,6 +213,7 @@ fun UpgradeScreen(vm: AppViewModel) {
     }
     val methods = data?.optJSONArray("methods").objs()
     val plans = data?.optJSONArray("plans").objs()
+    val card = data?.optJSONObject("card")
 
     fun place(req: org.json.JSONObject, m: org.json.JSONObject) {
         req.put("method_id", m.optInt("id"))
@@ -238,7 +241,8 @@ fun UpgradeScreen(vm: AppViewModel) {
                 }
             }
         }
-        if (data != null) GOutlined("＋ Nạp tiền vào ví", Modifier.fillMaxWidth()) { askAmount = true }
+        if (data != null && methods.isNotEmpty()) GOutlined("＋ Nạp tiền vào ví", Modifier.fillMaxWidth()) { askAmount = true }
+        if (card != null) GOutlined("💳 Nạp bằng thẻ cào", Modifier.fillMaxWidth()) { showCard = true }
         SectionTitle("ĐƠN HÀNG GẦN ĐÂY")
         Remote(id = "u:orders", key = ordersTick, call = { vm.api.user("orders") }) { d, reload ->
             val rows = d.optJSONArray("orders").objs()
@@ -264,6 +268,7 @@ fun UpgradeScreen(vm: AppViewModel) {
         val amt = f["amount"].orEmpty().filter { it.isDigit() }
         if (amt.isEmpty()) vm.say("Nhập số tiền") else start(jo("kind" to "topup", "amount" to amt))
     }
+    if (showCard && card != null) CardTopupDialog(vm, card) { done -> showCard = false; if (done) ordersTick++ }
     choosing?.let { req ->
         if (methods.size > 1) AlertDialog(
             onDismissRequest = { choosing = null }, title = { Text("Chọn cách thanh toán") },
@@ -277,14 +282,15 @@ fun UpgradeScreen(vm: AppViewModel) {
             onDismissRequest = { order = null }, title = { Text("Đơn ${o?.str("code").orEmpty()} · ${money(o?.opt("amount"))}") },
             text = {
                 Column {
-                    Text("Hoàn tất thanh toán theo thông tin sau. Gói sẽ được kích hoạt khi hệ thống nhận được tiền.", color = Muted, fontSize = 13.sp)
-                    info?.keys()?.forEach { k ->
-                        val raw = info.opt(k)
-                        val v = info.optString(k)
-                        if (raw is org.json.JSONObject || raw is org.json.JSONArray || v.isBlank()) Unit
-                        else if (v.startsWith("http")) TextButton({ uri.openUri(v) }) { Text("Mở: $k") }
-                        else KV(k, v)
+                    Text("Hoàn tất thanh toán theo thông tin sau. Chạm vào một dòng để sao chép.", color = Muted, fontSize = 13.sp)
+                    val lines = info?.optJSONArray("lines")
+                    for (i in 0 until (lines?.length() ?: 0)) {
+                        val ln = lines?.optJSONArray(i) ?: continue
+                        val v = ln.optString(1)
+                        if (v.isNotBlank()) Box(Modifier.clickableNoRipple { clip.setText(androidx.compose.ui.text.AnnotatedString(v)); vm.say("Đã sao chép") }) { KV(ln.optString(0), v) }
                     }
+                    info?.optString("qr").orEmpty().takeIf { it.startsWith("https://") }?.let { RemoteImage(it, Modifier.fillMaxWidth().padding(top = 8.dp)) }
+                    info?.optString("link").orEmpty().takeIf { it.startsWith("http") }?.let { l -> TextButton({ uri.openUri(l) }) { Text("Mở trang thanh toán") } }
                 }
             },
             confirmButton = { TextButton({ order = null }) { Text("Đã hiểu") } }
