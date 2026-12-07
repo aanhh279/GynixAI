@@ -318,20 +318,36 @@ fun AdminTeams(vm: AppViewModel) {
 }
 
 // ───────────────────────── Prompt riêng theo model ─────────────────────────
-/** Mỗi model có thể có prompt riêng (prompt/<tên>.txt trên máy chủ) thay cho sys.txt. Xem / sửa / xóa ngay trong app. */
+/** Mỗi model có thể có prompt riêng (prompt/<tên>.txt trên máy chủ) thay cho sys.txt. Xem / sửa / xóa ngay trong app.
+ *  Danh sách model có thể rất dài (đồng bộ OpenRouter ra hàng trăm) nên chỉ tải từng trang nhỏ, có ô tìm và bộ lọc. */
 @Composable
 fun AdminPrompts(vm: AppViewModel) {
     var edit by remember { mutableStateOf<JSONObject?>(null) }       // model đang sửa
     var loaded by remember { mutableStateOf<String?>(null) }         // nội dung file hiện tại (null = đang tải)
     var del by remember { mutableStateOf<JSONObject?>(null) }
+    var qInput by remember { mutableStateOf("") }
+    var q by remember { mutableStateOf("") }
+    var scope by remember { mutableStateOf("active") }               // active | file | all
+    var limit by remember { mutableIntStateOf(40) }
+    LaunchedEffect(qInput) { kotlinx.coroutines.delay(400); if (q != qInput.trim()) { q = qInput.trim(); limit = 40 } }
     Page("Prompt theo model", vm::back) {
-        Remote(id = "a:prompts", call = { vm.api.admin("prompts") }) { d, reload ->
-            GCard {
-                Text("Model có prompt riêng thì CHỈ dùng prompt đó (thay sys.txt). Model chưa có thì dùng sys.txt như cũ. Lưu xong có hiệu lực ngay, cả web lẫn app.", color = Muted, fontSize = 12.sp)
-                Text("Định dạng giống sys.txt: prompt gửi ===STREAM=== prompt streaming (không có dấu phân cách = dùng chung).", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        GCard {
+            Text("Model có prompt riêng thì CHỈ dùng prompt đó (thay sys.txt). Model chưa có thì dùng sys.txt như cũ. Lưu xong có hiệu lực ngay, cả web lẫn app.", color = Muted, fontSize = 12.sp)
+            Text("Định dạng giống sys.txt: prompt gửi ===STREAM=== prompt streaming (không có dấu phân cách = dùng chung).", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        GField("Tìm model", qInput, { qInput = it }, "Tên, alias hoặc model_id")
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("active" to "Đang bật", "file" to "Có prompt riêng", "all" to "Tất cả").forEach { (k, label) ->
+                TextButton({ scope = k; limit = 40 }) { Text(label, color = if (scope == k) Accent else Muted, fontWeight = if (scope == k) FontWeight.Bold else FontWeight.Normal, fontSize = 13.sp) }
             }
+        }
+        Remote(id = "a:prompts", key = "$q|$scope|$limit", call = { vm.api.admin("prompts", jo("q" to q, "scope" to scope, "limit" to limit)) }) { d, reload ->
             if (!d.optBoolean("writable", true)) GCard { Text("⚠️ Máy chủ chưa ghi được thư mục prompt/ — hãy chmod 755/775 cho thư mục này.", color = Warn, fontSize = 13.sp) }
-            d.optJSONArray("prompts").objs().forEach { m ->
+            val items = d.optJSONArray("prompts").objs()
+            val total = d.optInt("total")
+            Text("Hiện ${items.size} / $total model (tổng ${d.optInt("models_total")} model trong hệ thống)", color = Muted, fontSize = 12.sp)
+            if (items.isEmpty()) GCard { Text("Không có model nào khớp bộ lọc.", color = Muted, fontSize = 13.sp) }
+            items.forEach { m ->
                 val file = m.str("file")
                 GCard(onClick = { edit = m; loaded = null }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -348,6 +364,7 @@ fun AdminPrompts(vm: AppViewModel) {
                     if (file.isNotEmpty()) TextButton({ del = m }) { Text("Xóa file (về sys.txt)", color = Danger) }
                 }
             }
+            if (items.size < total) GOutlined("Xem thêm (còn ${total - items.size})", Modifier.fillMaxWidth()) { limit += 40 }
             val cur = edit
             if (cur != null) {
                 val name = cur.str("file").ifEmpty { cur.str("canonical") }

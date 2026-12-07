@@ -92,3 +92,8 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 - **Sửa lỗi cuộn**: trước đây cứ mỗi ~30 ký tự mới app lại ép cuộn về đầu tin nhắn đang viết nên không kéo lên/xuống xem code được. Nay chỉ tự theo dõi khi bạn đang ở cuối; chạm kéo là dừng theo dõi, kéo xuống cuối (hoặc bấm **↓ Xuống cuối**, hoặc gửi tin mới) thì theo dõi lại.
 - Web (chat.php) cũng tự viết tiếp khi Gemini dừng vì hết token.
 - **Cập nhật server**: thêm `api/autocont.php`; ghi đè `api/stream_lib.php`, `api/userapi.php`, `api/modell/modellgg.php`.
+
+## Bản v3.11.1 — Sửa lỗi văng app khi mở Admin → Prompt theo model
+- Nguyên nhân: màn này liệt kê MỌI model trong hệ thống (đồng bộ OpenRouter có thể ra hàng trăm) trong một danh sách không phân trang → tải lâu và app bị đóng ngay khi vẽ xong.
+- Nay: máy chủ chỉ trả từng trang 40 model, có ô **Tìm model**, bộ lọc **Đang bật / Có prompt riêng / Tất cả** và nút **Xem thêm**.
+- **Cập nhật server**: ghi đè `api/adminapi.php`.
