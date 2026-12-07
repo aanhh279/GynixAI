@@ -85,7 +85,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     SRow("Số tin nhắn context", "Số tin nhắn truyền vào mỗi lần gọi AI.") {
                         Segmented(listOf("20" to "20", "30" to "30", "50" to "50"), vm.ctxCount.toString()) { vm.setCtx(it.toInt()) }
                     }
-                    SRow("Ứng dụng Windows", "Tải GynixA.I cho Windows để có trải nghiệm tốt hơn.", onClick = { uri.openUri("https://gitoder.x10.mx") }) { Ico(GI.Download, 16.dp, Color(0xFF5AA3E8)) }
+                    SRow("Ứng dụng Windows", "Tải GynixA.I cho Windows để có trải nghiệm tốt hơn.", onClick = { uri.openUri("https://gromapp.x10.mx/free/download") }) { Ico(GI.Download, 16.dp, Color(0xFF5AA3E8)) }
                 }
                 "data" -> {
                     PageTitle("Kiểm soát dữ liệu")

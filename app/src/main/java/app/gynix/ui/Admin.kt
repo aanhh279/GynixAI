@@ -53,6 +53,7 @@ fun AdminHome(vm: AppViewModel) {
         MenuRow("💳", "Cổng thanh toán", "Ngân hàng, ví điện tử, crypto, link") { vm.go("admin/methods") }
         MenuRow("🧠", "AI chính", "Model mặc định, key Gemini chính, gói Free / Pro") { vm.go("admin/aimain") }
         MenuRow("🤖", "Model AI", "Bật tắt, giá riêng, nhóm, alias, đồng bộ") { vm.go("admin/models") }
+        MenuRow("📝", "Prompt theo model", "Prompt riêng cho từng model, thay sys.txt") { vm.go("admin/prompts") }
         MenuRow("🔐", "Key nhà cung cấp AI") { vm.go("admin/provkeys") }
         MenuRow("🔌", "API Developer", "Cài đặt và key của người dùng") { vm.go("admin/dev") }
         MenuRow("👥", "Team", "Danh sách và giải tán team") { vm.go("admin/teams") }

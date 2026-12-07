@@ -316,3 +316,56 @@ fun AdminTeams(vm: AppViewModel) {
         }
     }
 }
+
+// ───────────────────────── Prompt riêng theo model ─────────────────────────
+/** Mỗi model có thể có prompt riêng (prompt/<tên>.txt trên máy chủ) thay cho sys.txt. Xem / sửa / xóa ngay trong app. */
+@Composable
+fun AdminPrompts(vm: AppViewModel) {
+    var edit by remember { mutableStateOf<JSONObject?>(null) }       // model đang sửa
+    var loaded by remember { mutableStateOf<String?>(null) }         // nội dung file hiện tại (null = đang tải)
+    var del by remember { mutableStateOf<JSONObject?>(null) }
+    Page("Prompt theo model", vm::back) {
+        Remote(id = "a:prompts", call = { vm.api.admin("prompts") }) { d, reload ->
+            GCard {
+                Text("Model có prompt riêng thì CHỈ dùng prompt đó (thay sys.txt). Model chưa có thì dùng sys.txt như cũ. Lưu xong có hiệu lực ngay, cả web lẫn app.", color = Muted, fontSize = 12.sp)
+                Text("Định dạng giống sys.txt: prompt gửi ===STREAM=== prompt streaming (không có dấu phân cách = dùng chung).", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+            if (!d.optBoolean("writable", true)) GCard { Text("⚠️ Máy chủ chưa ghi được thư mục prompt/ — hãy chmod 755/775 cho thư mục này.", color = Warn, fontSize = 13.sp) }
+            d.optJSONArray("prompts").objs().forEach { m ->
+                val file = m.str("file")
+                GCard(onClick = { edit = m; loaded = null }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(m.str("display_name"), fontWeight = FontWeight.SemiBold)
+                            Text(m.str("provider") + " · " + m.str("model_id"), color = Muted, fontSize = 12.sp)
+                            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (file.isNotEmpty()) Tag("prompt/$file.txt · " + "%.1f".format(m.optInt("size") / 1024.0) + " KB", Good) else Tag("dùng sys.txt", Muted)
+                                if (m.optInt("is_active") != 1) Tag("đang tắt", Warn)
+                            }
+                        }
+                        Text(if (file.isNotEmpty()) "Sửa" else "Tạo", color = Accent, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (file.isNotEmpty()) TextButton({ del = m }) { Text("Xóa file (về sys.txt)", color = Danger) }
+                }
+            }
+            val cur = edit
+            if (cur != null) {
+                val name = cur.str("file").ifEmpty { cur.str("canonical") }
+                LaunchedEffect(cur) {
+                    val r = vm.api.admin("prompt_get", jo("file" to name))
+                    loaded = if (r.optBoolean("ok")) r.optString("text") else ""
+                }
+                val text = loaded
+                if (text != null) FormDialog(
+                    "Prompt · " + cur.str("display_name") + "  (prompt/$name.txt)",
+                    listOf(Field("text", "Nội dung prompt", text, multiline = true)), "Lưu", { edit = null }
+                ) { f ->
+                    vm.run({ vm.api.admin("prompt_save", jo("file" to name, "text" to (f["text"] ?: ""))) }) { reload() }
+                }
+            }
+            del?.let { m -> ConfirmDialog("Xóa prompt của ${m.str("display_name")}?", "File prompt/${m.str("file")}.txt sẽ bị xóa, model này quay về dùng sys.txt.", "Xóa", true, { del = null }) {
+                vm.run({ vm.api.admin("prompt_delete", jo("file" to m.str("file"))) }) { reload() }
+            } }
+        }
+    }
+}

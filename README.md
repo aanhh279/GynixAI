@@ -76,3 +76,19 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 - An toàn: mã thẻ lưu mã hóa và xóa ngay khi có kết quả; tiền chỉ cộng đúng 1 lần (dù callback và app tra cứu cùng lúc); 8 lần gửi thẻ/giờ/người; chặn gửi trùng seri; đơn thẻ đang chờ không hủy được.
 - Sửa luôn: hộp thông tin thanh toán chuyển khoản trước đây KHÔNG hiện số tài khoản/nội dung (bỏ qua mảng `lines`) — nay hiện đủ, chạm để sao chép và hiện mã QR. Admin app thêm/sửa cổng thanh toán được (server trả `kinds`).
 - **Cập nhật server**: thêm `api/card.php`, `pay/card.php`; ghi đè `api/billing.php`, `api/userapi.php`, `api/adminapi.php`, `admin_billing_tabs.php`. Lần đầu có người mở màn thanh toán, server tự tạo bảng `pay_cards`, nâng cột `pay_methods.kind` và tạo sẵn cổng "Nạp thẻ cào" (đang tắt).
+
+## Bản v3.9.1 — đổi liên kết
+- Link Discord: https://discord.gg/mM9Aj9FdNQ (app + web: chat.php, index.php, profile.php, terms.php, me/help.php).
+- Tải ứng dụng Windows: https://gromapp.x10.mx/free/download (thay https://gitoder.x10.mx) — ở app (menu + Cài đặt) và web (DOWNLOAD_URL trong chat.php, index.php).
+
+## Bản v3.10 — Prompt riêng theo model
+- Mỗi model có thể có prompt riêng ở `prompt/<tên>.txt` (Gemini 4 Hydrogen → `prompt/hydrogen.txt`); có file thì model CHỈ dùng file đó thay `sys.txt`, không có thì dùng `sys.txt`. App Android dùng đúng model người dùng chọn; web dùng đúng model đang trả lời, kể cả khi rơi xuống model dự phòng.
+- Admin app → **Prompt theo model**: xem danh sách model (có file riêng hay dùng sys.txt), tạo / sửa / xóa prompt ngay trên điện thoại, có hiệu lực ngay. Server chỉ cho ghi file có tên thuộc một model thật, tối đa 100.000 ký tự, ghi nhật ký quản trị (chỉ tên file + kích thước, không ghi nội dung).
+- **Cập nhật server**: ghi đè `api/sysprompt.php`, `api/userapi.php`, `api/adminapi.php`, `api/modell/modellgg.php`, `chat.php`; thư mục `prompt/` phải ghi được (chmod 755/775).
+
+## Bản v3.11 — Tự viết tiếp, không còn "đột tử" khi viết code; cuộn tự do khi đang viết
+- **Tự viết tiếp**: khi câu trả lời dừng giữa chừng (hết token đầu ra — Gemini tính cả token "suy nghĩ" — hoặc luồng bị cắt do timeout / mất mạng), **máy chủ tự gọi lại** để model viết tiếp đúng chỗ dừng (tối đa 5 lần), người dùng không phải gõ gì. Chỗ ghép được làm sạch: bỏ phần model lặp lại, bỏ dòng mở lại khối code (```), không nhân đôi thụt lề — code liền mạch, không vỡ định dạng.
+- **App tự nối lại khi mất mạng**: nếu luồng đứt, app gửi lại phần đã nhận kèm dấu `[[TIẾP TỤC]]` (tối đa 3 lần), chữ mới nối vào cùng tin nhắn. Coin tính cộng dồn các lần gọi.
+- **Sửa lỗi cuộn**: trước đây cứ mỗi ~30 ký tự mới app lại ép cuộn về đầu tin nhắn đang viết nên không kéo lên/xuống xem code được. Nay chỉ tự theo dõi khi bạn đang ở cuối; chạm kéo là dừng theo dõi, kéo xuống cuối (hoặc bấm **↓ Xuống cuối**, hoặc gửi tin mới) thì theo dõi lại.
+- Web (chat.php) cũng tự viết tiếp khi Gemini dừng vì hết token.
+- **Cập nhật server**: thêm `api/autocont.php`; ghi đè `api/stream_lib.php`, `api/userapi.php`, `api/modell/modellgg.php`.

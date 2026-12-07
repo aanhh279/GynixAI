@@ -619,12 +619,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     a.put(JSONObject().put("role", it.role).put("content", content))
                 }
             }.toString()
-            val r = api.raw { RustCore.chatStream(SERVER, store.username, store.token, m, ctx, listener) }
+            var r = api.raw { RustCore.chatStream(SERVER, store.username, store.token, m, ctx, listener) }
+            fun coinsOf(x: JSONObject): Double = x.optJSONObject("usage")?.optDouble("coins_charged", -1.0)?.takeIf { it >= 0 } ?: 0.0
+            var coinsSum = coinsOf(r)
+            // TỰ NỐI LẠI khi luồng bị ngắt giữa chừng (mất mạng / máy chủ cắt): gửi lại phần đã nhận + dấu "[[TIẾP TỤC]]", máy chủ cắt chỗ trùng,
+            // chữ mới nối liền vào cùng tin nhắn — người dùng không phải gõ gì. Tối đa 3 lần.
+            var resumes = 0
+            while (loggedIn && myId == reqId && resumes < 3) {
+                val part = synchronized(streamBuf) { streamBuf.toString() }
+                val dropped = if (r.optBoolean("ok")) r.optBoolean("truncated") else r.optString("code") in listOf("network", "upstream_error")
+                if (!dropped || part.isBlank()) break
+                resumes++
+                val keep = part.trimEnd()      // lõi Rust cắt khoảng trắng cuối khi gửi → giữ khớp để không nhân đôi thụt lề
+                synchronized(streamBuf) { streamBuf.setLength(0); streamBuf.append(keep) }
+                streamText = keep
+                kotlinx.coroutines.delay(800L * resumes)
+                if (!loggedIn || myId != reqId) return@launch
+                val ctx2 = JSONArray(ctx).put(JSONObject().put("role", "assistant").put("content", keep))
+                    .put(JSONObject().put("role", "user").put("content", CONT_MARK)).toString()
+                r = api.raw { RustCore.chatStream(SERVER, store.username, store.token, m, ctx2, listener) }
+                coinsSum += coinsOf(r)
+            }
             if (!loggedIn || myId != reqId) return@launch
             main.removeCallbacksAndMessages(null)
             val partial = synchronized(streamBuf) { streamBuf.toString() }
             if (r.optBoolean("ok")) {
-                messages = messages + Msg("assistant", r.optString("text"), false, r.optJSONObject("usage")?.optDouble("coins_charged", -1.0) ?: -1.0, time = System.currentTimeMillis())
+                val finalText = if (resumes > 0) partial else r.optString("text")
+                messages = messages + Msg("assistant", finalText, false, if (coinsSum > 0) coinsSum else (r.optJSONObject("usage")?.optDouble("coins_charged", -1.0) ?: -1.0), time = System.currentTimeMillis())
                 streamText = ""; sending = false; saveLocal()
                 pushCurrent(); saveLocal(); refreshMe()
             } else {
@@ -636,3 +657,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 }
+
+/** Phải trùng với GROM_CONT_MARK ở api/autocont.php. */
+private const val CONT_MARK = "[[TIẾP TỤC]]"

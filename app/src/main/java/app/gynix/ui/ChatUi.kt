@@ -25,6 +25,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -84,8 +86,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private const val DOWNLOAD_URL = "https://gitoder.x10.mx"
-private const val DISCORD_URL = "https://discord.gg/XjZFDabKA"
+private const val DOWNLOAD_URL = "https://gromapp.x10.mx/free/download"
+private const val DISCORD_URL = "https://discord.gg/mM9Aj9FdNQ"
 private const val LOGO_URL = "$SERVER/image/gromgpt.png"
 private val IMG_EXT = setOf("png", "jpg", "jpeg", "gif", "webp")
 private val TEXT_EXT = setOf("txt", "py", "js", "ts", "html", "css", "json", "php", "cpp", "c", "java", "go", "rs", "md")
@@ -193,8 +195,16 @@ private fun WelcomeBody(vm: AppViewModel) {
 private fun ChatBody(vm: AppViewModel) {
     val list = rememberLazyListState()
     val count = vm.messages.size + if (vm.sending) 1 else 0
-    LaunchedEffect(count) { if (count > 0 && vm.autoScroll) list.animateScrollToItem(count - 1) }
-    LaunchedEffect(vm.streamText.length / 30) { if (vm.autoScroll && vm.sending && count > 0) list.scrollToItem(count - 1) }
+    val scope = rememberCoroutineScope()
+    // Tự cuộn theo chữ đang viết, NHƯNG dừng ngay khi người dùng chạm kéo để xem phần trên (trước đây mỗi 30 ký tự lại bị giật về đầu tin đang viết);
+    // kéo xuống tới cuối (hoặc bấm "↓ Xuống cuối", hoặc gửi tin mới) thì theo dõi lại.
+    var follow by remember { mutableStateOf(true) }
+    val dragged by list.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragged) { if (dragged) follow = false else { delay(400); if (!list.canScrollForward) follow = true } }
+    LaunchedEffect(list) { snapshotFlow { list.canScrollForward }.collect { if (!it) follow = true } }
+    LaunchedEffect(vm.sending) { if (vm.sending) follow = true }
+    LaunchedEffect(count) { if (count > 0 && vm.autoScroll && follow) list.animateScrollToItem(count - 1) }
+    LaunchedEffect(vm.streamText.length / 30) { if (vm.autoScroll && follow && vm.sending && count > 0) list.scrollBy(1_000_000f) }
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -204,6 +214,11 @@ private fun ChatBody(vm: AppViewModel) {
                 }
                 if (vm.sending) item { StreamingRow(vm) }
             }
+            if (!follow && vm.sending) Box(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).clip(RoundedCornerShape(20.dp)).background(Panel)
+                    .border(1.dp, Br, RoundedCornerShape(20.dp)).clickableNoRipple { follow = true; scope.launch { list.scrollBy(1_000_000f) } }
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
+            ) { Text("↓ Xuống cuối", color = Tx2, fontSize = 12.5.sp) }
         }
         Composer(vm, welcome = false)
     }
