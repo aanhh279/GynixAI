@@ -585,9 +585,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 1) tìm web (nút Web bật, hoặc câu hỏi có từ khóa thời sự — giống web)
                 var t = last.text
                 if (webSearch || WebSearch.looksTimeSensitive(last.text)) {
-                    loaderLabel = "Đang tìm kiếm trên web..."
-                    val ws = WebSearch.search(last.text)
+                    loaderLabel = "🌐 Đang tìm kiếm trên web..."
+                    val ws = WebSearch.search(last.text) { api.user("web_search", jo("q" to last.text)) }
+                    if (!loggedIn || myId != reqId) return@launch
                     if (ws.isNotEmpty()) t += "\n\n" + ws
+                    else if (webSearch) say("Không tìm được kết quả trên web — AI trả lời bằng kiến thức sẵn có")
                     loaderLabel = ""
                 }
                 // 2) file văn bản đính kèm (tối đa 8000 ký tự/tệp, như web)

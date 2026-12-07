@@ -2,14 +2,16 @@ package app.gynix.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
 import java.net.URLEncoder
 
 /**
- * Tìm kiếm web y hệt web (chat.php, action `websearch`): hỏi DuckDuckGo HTML, lấy tối đa 4 kết quả,
- * dựng khối ngữ cảnh "=== KẾT QUẢ TÌM KIẾM ===" nối vào tin nhắn gửi cho AI.
+ * Tìm kiếm web. Chạy ở MÁY CHỦ (action `web_search`: Google qua Gemini → DuckDuckGo → Wikipedia, có nguồn) —
+ * trước đây điện thoại tự cào DuckDuckGo, thường bị chặn nên nút Web bật mà không tìm được gì.
+ * Chỉ khi máy chủ không trả được kết quả mới thử DuckDuckGo trực tiếp từ điện thoại.
  */
 object WebSearch {
     /** Từ khóa tự bật tìm web (WS_KW của web). */
@@ -32,8 +34,14 @@ object WebSearch {
         .replace("&amp;", "&").replace("&quot;", "\"").replace("&#x27;", "'").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">")
         .replace(Regex("\\s+"), " ").trim()
 
-    /** Trả về khối ngữ cảnh, hoặc "" nếu không tìm được (không bao giờ ném lỗi). */
-    suspend fun search(q: String): String = withContext(Dispatchers.IO) {
+    /** Trả về khối ngữ cảnh, hoặc "" nếu không tìm được (không bao giờ ném lỗi). [remote] gọi action web_search của máy chủ. */
+    suspend fun search(q: String, remote: suspend () -> JSONObject): String {
+        val r = runCatching { remote() }.getOrNull()
+        val ctx = if (r != null && r.optBoolean("ok") && r.optBoolean("ok_search")) r.optString("context") else ""
+        return ctx.ifEmpty { searchLocal(q) }
+    }
+
+    private suspend fun searchLocal(q: String): String = withContext(Dispatchers.IO) {
         runCatching {
             val c = URL("https://html.duckduckgo.com/html/").openConnection() as HttpURLConnection
             c.requestMethod = "POST"

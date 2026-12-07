@@ -97,3 +97,9 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 - Nguyên nhân: màn này liệt kê MỌI model trong hệ thống (đồng bộ OpenRouter có thể ra hàng trăm) trong một danh sách không phân trang → tải lâu và app bị đóng ngay khi vẽ xong.
 - Nay: máy chủ chỉ trả từng trang 40 model, có ô **Tìm model**, bộ lọc **Đang bật / Có prompt riêng / Tất cả** và nút **Xem thêm**.
 - **Cập nhật server**: ghi đè `api/adminapi.php`.
+
+## Bản v3.12 — Tìm kiếm web hoạt động thật (web + app)
+- Nguyên nhân cũ: cả web và app tự "cào" `html.duckduckgo.com`; DuckDuckGo hay chặn IP máy chủ/điện thoại và trả trang kiểm tra bot (không có kết quả) nên nút Web bật lên mà chẳng tìm được gì, cũng không báo lỗi.
+- Nay tìm ở **máy chủ** (`api/websearch.php`): ① Google Search qua Gemini (dùng chính key Google đã có, trả bản tóm tắt + nguồn) → ② DuckDuckGo (html rồi lite, nhận diện trang chặn bot) → ③ Wikipedia. Cache 10 phút; web 15 lần/phút, app 15 lần/phút/người.
+- AI được yêu cầu liệt kê **nguồn** cuối câu trả lời (link bấm được). Khi không tìm được gì, app/web báo rõ "Không tìm được kết quả trên web" thay vì im lặng.
+- **Cập nhật server**: thêm `api/websearch.php`; ghi đè `api/userapi.php`, `chat.php`.
