@@ -1,0 +1,5 @@
+Libs/*.a
+build/
+*.xcodeproj
+GynixAI/Info.plist
+*.ipa

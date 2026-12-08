@@ -1,0 +1,53 @@
+name: Build IPA
+on:
+  workflow_dispatch:
+  push:
+    paths: ['ios/**', 'core-rs/**', '.github/workflows/build-ipa.yml']
+
+jobs:
+  ipa:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Test Rust core
+        working-directory: core-rs
+        run: cargo test
+
+      - name: Build Rust for iOS (staticlib)
+        working-directory: core-rs
+        run: |
+          cargo rustc --release --lib --crate-type staticlib --target aarch64-apple-ios
+          mkdir -p ../ios/Libs
+          cp target/aarch64-apple-ios/release/libgynix_core.a ../ios/Libs/
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild archive \
+            -project GynixAI.xcodeproj -scheme GynixAI -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath build/GynixAI.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Package IPA
+        working-directory: ios
+        run: |
+          rm -rf Payload && mkdir Payload
+          cp -R build/GynixAI.xcarchive/Products/Applications/GynixAI.app Payload/
+          zip -qr GynixAI-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GynixA.I-ipa
+          path: ios/GynixAI-unsigned.ipa

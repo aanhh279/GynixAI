@@ -1,4 +1,4 @@
-# GynixA.I Android
+# GynixA.I Android + iOS
 
 **Kotlin + Jetpack Compose** (giao diện) → **JNI** → **Rust** (`core-rs`: kiểm tra đầu vào, ép HTTPS, không theo redirect, chat stream) → API PHP trong `Website.zip`.
 
@@ -109,3 +109,11 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 - Nút **Web** nay nghĩa là *luôn tìm* (bỏ qua bước quyết định). Cài đặt → Cá nhân hóa có công tắc **AI tự tìm web** (mặc định bật) và **Luôn tìm web**.
 - Web (chat.php) làm y hệt; câu AI quyết định không cần tìm thì không hiện báo lỗi.
 - **Cập nhật server**: ghi đè `api/websearch.php`, `api/userapi.php`, `chat.php`.
+
+## Bản iOS (IPA) — v3.13, cùng bản với Android
+- Thư mục `ios/`: app **SwiftUI** (iOS 16+) dùng **chung lõi Rust** `core-rs` qua cầu nối C (`core-rs/src/ffi.rs`, `ios/GynixAI/gynix_core.h`).
+- Có: đăng nhập / đăng ký (Keychain), chat stream + tự nối lại khi đứt mạng, markdown + khối code có nút sao chép, đoạn chat đồng bộ với web (mở / xóa), hồ sơ (gói, coin), cài đặt (Tối / Sáng / Hacker, ngữ cảnh, tự cuộn), số phiên bản.
+- **AI tự quyết tìm web (v3.13)**: nút 🌐 trong ô nhập = *luôn tìm* (`mode: force`); công tắc **AI tự tìm web** (mặc định bật, `mode: auto`, máy chủ trả `skipped` khi không cần); câu < 8 ký tự / có khối code bỏ qua; kết quả tìm được giữ lại để "Thử lại" không tìm lại. iOS chỉ tìm qua máy chủ (không có DuckDuckGo dự phòng từ điện thoại như Android).
+- **Chưa có trên iOS** (Android có): Admin, quên mật khẩu OTP, gửi ảnh / tạo ảnh, Team One Bro, nạp thẻ cào, nâng cấp & thanh toán, đổi tên / gắn sao đoạn chat.
+- Build: Actions → **Build IPA** (macOS runner, Xcode, XcodeGen) → artifact `GynixA.I-ipa` (`GynixAI-unsigned.ipa`, **chưa ký**; ký khi cài bằng Sideloadly / AltStore / TrollStore). Mỗi lần nâng cấp: tăng `MARKETING_VERSION` + `CURRENT_PROJECT_VERSION` trong `ios/project.yml` cùng với `versionName`/`versionCode` Android.
+- Swift **chưa được biên dịch thử** (môi trường dựng không có Xcode) — lần build đầu có thể báo lỗi nhỏ; gửi log lại để sửa.
