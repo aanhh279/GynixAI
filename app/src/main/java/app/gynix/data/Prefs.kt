@@ -26,6 +26,11 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("web_search", false)
         set(v) { p.edit().putBoolean("web_search", v).apply() }
 
+    /** AI tự quyết có cần tìm web hay không (mặc định BẬT) — không cần bấm nút Web. */
+    var autoWeb: Boolean
+        get() = p.getBoolean("auto_web", true)
+        set(v) { p.edit().putBoolean("auto_web", v).apply() }
+
     /** Hiển thị giờ dưới tin nhắn (web: tog-ts). */
     var showTime: Boolean
         get() = p.getBoolean("show_time", false)

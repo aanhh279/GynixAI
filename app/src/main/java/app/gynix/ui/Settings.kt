@@ -76,7 +76,8 @@ fun SettingsScreen(vm: AppViewModel) {
                 "canhan" -> {
                     PageTitle("Cá nhân hóa")
                     SRow("Gmail liên kết", vm.info?.str("email").orEmpty().ifEmpty { "Chưa có email" }, onClick = { dlg = "email" }) { Text("Đổi Gmail ›", color = Accent, fontSize = 12.sp) }
-                    SRow("Tìm kiếm web", "Bật nút Web trong ô nhập để AI tra cứu internet.") { Tog(vm.webSearch) { vm.toggleWeb() } }
+                    SRow("AI tự tìm web", "AI tự quyết khi nào cần tra cứu internet (tin tức, giá cả, thời tiết, sự kiện mới...) — không cần bấm nút.") { Tog(vm.autoWeb) { vm.toggleAutoWeb() } }
+                    SRow("Luôn tìm web", "Bật nút Web trong ô nhập: mọi câu hỏi đều tra cứu internet trước khi trả lời.") { Tog(vm.webSearch) { vm.toggleWeb() } }
                 }
                 "ungdung" -> {
                     PageTitle("Ứng dụng")

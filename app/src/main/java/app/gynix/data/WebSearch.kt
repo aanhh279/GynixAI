@@ -34,11 +34,21 @@ object WebSearch {
         .replace("&amp;", "&").replace("&quot;", "\"").replace("&#x27;", "'").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">")
         .replace(Regex("\\s+"), " ").trim()
 
-    /** Trả về khối ngữ cảnh, hoặc "" nếu không tìm được (không bao giờ ném lỗi). [remote] gọi action web_search của máy chủ. */
-    suspend fun search(q: String, remote: suspend () -> JSONObject): String {
+    /** Câu quá ngắn / dán code → chắc chắn không cần tìm web, khỏi gọi máy chủ. */
+    fun obviouslyNo(text: String) = text.trim().length < 8 || text.contains("```")
+
+    /**
+     * Trả về khối ngữ cảnh, hoặc "" nếu không tìm / không cần (không bao giờ ném lỗi).
+     * [auto]=true: AI tự quyết (máy chủ trả skipped=true khi thấy không cần). [auto]=false: người dùng bật nút Web → luôn tìm,
+     * máy chủ lỗi thì mới thử DuckDuckGo trực tiếp từ điện thoại. [remote] gọi action web_search của máy chủ.
+     */
+    suspend fun search(q: String, auto: Boolean, remote: suspend () -> JSONObject): String {
         val r = runCatching { remote() }.getOrNull()
-        val ctx = if (r != null && r.optBoolean("ok") && r.optBoolean("ok_search")) r.optString("context") else ""
-        return ctx.ifEmpty { searchLocal(q) }
+        if (r != null && r.optBoolean("ok")) {
+            if (r.optBoolean("ok_search")) return r.optString("context")
+            if (r.optBoolean("skipped") || auto) return ""
+        }
+        return if (auto) "" else searchLocal(q)
     }
 
     private suspend fun searchLocal(q: String): String = withContext(Dispatchers.IO) {

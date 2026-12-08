@@ -103,3 +103,9 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 - Nay tìm ở **máy chủ** (`api/websearch.php`): ① Google Search qua Gemini (dùng chính key Google đã có, trả bản tóm tắt + nguồn) → ② DuckDuckGo (html rồi lite, nhận diện trang chặn bot) → ③ Wikipedia. Cache 10 phút; web 15 lần/phút, app 15 lần/phút/người.
 - AI được yêu cầu liệt kê **nguồn** cuối câu trả lời (link bấm được). Khi không tìm được gì, app/web báo rõ "Không tìm được kết quả trên web" thay vì im lặng.
 - **Cập nhật server**: thêm `api/websearch.php`; ghi đè `api/userapi.php`, `chat.php`.
+
+## Bản v3.13 — AI tự quyết tìm web (không cần bấm nút)
+- Mọi câu hỏi đều được kiểm tra: **luật nhanh ở máy chủ** (`grom_ws_stage`) → *chắc chắn cần* (tin tức, giá vàng/xăng/ngoại tệ, thời tiết, kết quả trận đấu, "hôm nay / mới nhất / 2026"...) thì tìm luôn; *chắc chắn không cần* (chào hỏi, viết/sửa code, dịch, toán, câu quá ngắn, dán code) thì bỏ qua; *chưa rõ* thì **Gemini tự quyết** ngay trong lần gọi Google Search (trả NO_SEARCH hoặc không dùng công cụ tìm = không cần). Chỉ câu "chưa rõ" mới tốn thêm một lượt gọi.
+- Nút **Web** nay nghĩa là *luôn tìm* (bỏ qua bước quyết định). Cài đặt → Cá nhân hóa có công tắc **AI tự tìm web** (mặc định bật) và **Luôn tìm web**.
+- Web (chat.php) làm y hệt; câu AI quyết định không cần tìm thì không hiện báo lỗi.
+- **Cập nhật server**: ghi đè `api/websearch.php`, `api/userapi.php`, `chat.php`.

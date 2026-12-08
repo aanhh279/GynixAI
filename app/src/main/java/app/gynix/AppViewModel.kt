@@ -88,6 +88,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var editingIndex by mutableStateOf<Int?>(null); private set
     private var editBackup: List<Msg>? = null
     var webSearch by mutableStateOf(prefs.webSearch); private set
+    var autoWeb by mutableStateOf(prefs.autoWeb); private set
 
     // ── hồ sơ phụ ──
     var avatar by mutableStateOf<String?>(if (loggedIn) store.avatarCache.ifEmpty { null } else null); private set
@@ -173,6 +174,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     @JvmName("jssetAutoScroll") fun setAutoScroll(v: Boolean) { autoScroll = v; prefs.autoScroll = v }
     fun setCtx(n: Int) { ctxCount = n; prefs.ctxCount = n }
     @JvmName("jssetShowTime") fun setShowTime(v: Boolean) { showTime = v; prefs.showTime = v }
+    fun toggleAutoWeb() { autoWeb = !autoWeb; prefs.autoWeb = autoWeb; say(if (autoWeb) "AI tự quyết tìm web: bật" else "AI tự quyết tìm web: tắt") }
     fun toggleWeb() { webSearch = !webSearch; prefs.webSearch = webSearch; say(if (webSearch) "🌐 Web Search bật" else "Web Search tắt") }
 
     // ── lưu cục bộ (mã hóa) để mở lại app vẫn còn cuộc trò chuyện đang dở ──
@@ -584,9 +586,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (apiText == null) {
                 // 1) tìm web (nút Web bật, hoặc câu hỏi có từ khóa thời sự — giống web)
                 var t = last.text
-                if (webSearch || WebSearch.looksTimeSensitive(last.text)) {
-                    loaderLabel = "🌐 Đang tìm kiếm trên web..."
-                    val ws = WebSearch.search(last.text) { api.user("web_search", jo("q" to last.text)) }
+                // nút Web bật = LUÔN tìm; còn lại AI tự quyết (máy chủ quyết định có cần tìm không) — không cần bấm nút
+                val canSearch = last.images.isEmpty() && pendingFiles.isEmpty() && !WebSearch.obviouslyNo(last.text)
+                if (canSearch && (webSearch || autoWeb)) {
+                    loaderLabel = if (webSearch) "🌐 Đang tìm kiếm trên web..." else "🌐 Đang kiểm tra thông tin mới nhất..."
+                    val ws = WebSearch.search(last.text, !webSearch) { api.user("web_search", jo("q" to last.text, "mode" to if (webSearch) "force" else "auto")) }
                     if (!loggedIn || myId != reqId) return@launch
                     if (ws.isNotEmpty()) t += "\n\n" + ws
                     else if (webSearch) say("Không tìm được kết quả trên web — AI trả lời bằng kiến thức sẵn có")
