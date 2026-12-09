@@ -21,12 +21,13 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.gynix.ios
-        MARKETING_VERSION: "3.15"
-        CURRENT_PROJECT_VERSION: "18"
+        MARKETING_VERSION: "3.17"
+        CURRENT_PROJECT_VERSION: "20"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_OBJC_BRIDGING_HEADER: GynixAI/GynixAI-Bridging-Header.h
         HEADER_SEARCH_PATHS: $(SRCROOT)/GynixAI
         LIBRARY_SEARCH_PATHS: $(SRCROOT)/Libs
         OTHER_LDFLAGS: [-lgynix_core, -lresolv, -liconv, -framework, Security, -framework, Foundation]
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGNING_ALLOWED: NO

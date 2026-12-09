@@ -76,15 +76,30 @@ struct MainView: View {
             Group {
                 switch k {
                 case .profile: ProfileView()
-                case .notifs: ProfileView(start: .notifs)
-                case .upgrade: ProfileView(start: .upgrade)
-                case .admin: ProfileView(start: .admin)
+                case .notifs: RouteSheet(route: .notifs)
+                case .upgrade: RouteSheet(route: .upgrade)
+                case .admin: RouteSheet(route: .admin)
                 case .settings: SettingsView()
                 }
             }
             .environmentObject(vm)
             .preferredColorScheme(p.dark ? .dark : .light)
         }
+    }
+}
+
+/// Cửa sổ mở thẳng một màn (Thông báo / Nâng cấp / Quản trị) — không đi qua Hồ sơ.
+struct RouteSheet: View {
+    @EnvironmentObject var vm: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let route: Route
+    var body: some View {
+        NavigationStack {
+            RouteView(route: route)
+                .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Xong") { dismiss() } } }
+                .navigationDestination(for: Route.self) { RouteView(route: $0) }
+        }
+        .tint(vm.pal.acc)
     }
 }
 
@@ -252,7 +267,9 @@ struct SidebarView: View {
                     menuItem("desktopcomputer", "Tải app Windows", tint: Color(hex: 0x5AA3E8)) { if let u = URL(string: DOWNLOAD_URL) { openURL(u) } }
                     menuItem("bubble.left.and.bubble.right", "Discord") { if let u = URL(string: DISCORD_URL) { openURL(u) } }
                     if vm.isAdmin { menuItem("shield", "Quản trị Admin", tint: Color(hex: 0xFF6B35)) { openSheet(.admin) } }
-                    menuItem("rectangle.portrait.and.arrow.right", "Đăng xuất", red: true) { vm.logout() }
+                    menuItem("rectangle.portrait.and.arrow.right", "Đăng xuất", red: true, closes: false) {
+                        conf = ConfirmSpec(title: "Đăng xuất?", message: "Bạn có chắc muốn đăng xuất khỏi thiết bị này?", ok: "Đăng xuất", danger: true, run: { close(); vm.logout() })
+                    }
                 }
                 .padding(6).background(p.sf).clipShape(RoundedRectangle(cornerRadius: 16))
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.br, lineWidth: 1))
@@ -333,11 +350,13 @@ struct SidebarView: View {
         .onLongPressGesture { ctx = c }
     }
 
-    private func menuItem(_ icon: String, _ label: String, tint: Color? = nil, red: Bool = false, _ action: @escaping () -> Void) -> some View {
+    private func menuItem(_ icon: String, _ label: String, tint: Color? = nil, red: Bool = false, closes: Bool = true, _ action: @escaping () -> Void) -> some View {
         let p = vm.pal
         let c: Color = red ? Color(hex: 0xFF6B6B) : (tint ?? p.tx2)
         return Button {
-            userMenu = false; close(); action()
+            userMenu = false
+            if closes { close() }
+            action()
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon).font(.system(size: 15)).foregroundColor(c).frame(width: 22)

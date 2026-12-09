@@ -62,7 +62,6 @@ struct ProfileView: View {
                     MenuRow(icon: "🔒", title: "Bảo mật", sub: "Mật khẩu, email, thiết bị đăng nhập", route: .security)
                     if vm.isAdmin { MenuRow(icon: "🛠", title: "Quản trị hệ thống", sub: "Người dùng, thanh toán, model, nhật ký", route: .admin) }
                 }
-                GOutlined("Đăng xuất", danger: true) { dismiss(); vm.logout() }.padding(.top, 6)
             }
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Xong") { dismiss() } } }
             .navigationDestination(for: Route.self) { RouteView(route: $0) }
