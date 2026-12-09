@@ -110,10 +110,16 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 - Web (chat.php) làm y hệt; câu AI quyết định không cần tìm thì không hiện báo lỗi.
 - **Cập nhật server**: ghi đè `api/websearch.php`, `api/userapi.php`, `chat.php`.
 
-## Bản iOS (IPA) — v3.13, cùng bản với Android
-- Thư mục `ios/`: app **SwiftUI** (iOS 16+) dùng **chung lõi Rust** `core-rs` qua cầu nối C (`core-rs/src/ffi.rs`, `ios/GynixAI/gynix_core.h`).
-- Có: đăng nhập / đăng ký (Keychain), chat stream + tự nối lại khi đứt mạng, markdown + khối code có nút sao chép, đoạn chat đồng bộ với web (mở / xóa), hồ sơ (gói, coin), cài đặt (Tối / Sáng / Hacker, ngữ cảnh, tự cuộn), số phiên bản.
-- **AI tự quyết tìm web (v3.13)**: nút 🌐 trong ô nhập = *luôn tìm* (`mode: force`); công tắc **AI tự tìm web** (mặc định bật, `mode: auto`, máy chủ trả `skipped` khi không cần); câu < 8 ký tự / có khối code bỏ qua; kết quả tìm được giữ lại để "Thử lại" không tìm lại. iOS chỉ tìm qua máy chủ (không có DuckDuckGo dự phòng từ điện thoại như Android).
-- **Chưa có trên iOS** (Android có): Admin, quên mật khẩu OTP, gửi ảnh / tạo ảnh, Team One Bro, nạp thẻ cào, nâng cấp & thanh toán, đổi tên / gắn sao đoạn chat.
+## Bản v3.15 — iOS: sidebar trượt như Android
+- Sidebar bên trái: bấm ☰ hoặc vuốt từ mép trái để mở; chạm nền tối hoặc vuốt trái để đóng. Có Đoạn chat mới, tìm kiếm, lịch sử nhóm ĐÃ GHIM / HÔM NAY / HÔM QUA / TRƯỚC ĐÓ, nút ⋯ (đổi tên, ghim, xuất, xóa) và thẻ người dùng (Hồ sơ, Cài đặt, Nâng cấp Pro, Tải app Windows, Discord, Quản trị Admin, Đăng xuất).
+- Thanh trên: ☰ · tên đoạn chat · nút Nâng cấp (chưa Pro) · chuông thông báo.
+
+## Bản v3.14 — iOS đầy đủ tính năng (IPA)
+- Thư mục `ios/`: app **SwiftUI** (iOS 16+) dùng **chung lõi Rust** `core-rs` qua cầu nối C (`core-rs/src/ffi.rs`, `ios/GynixAI/gynix_core.h`). Android không đổi code (chỉ tăng số phiên bản cho khớp).
+- **Chat**: stream + tự nối lại khi đứt mạng, markdown + khối code, gửi ảnh (tối đa 4) và tệp văn bản/code, AI tự nhận diện yêu cầu tạo ảnh, tìm web (nút 🌐 + AI tự quyết), sửa tin nhắn, tạo lại câu trả lời, nút Dừng, chặn khi hết coin kèm đếm ngược.
+- **Đoạn chat**: đồng bộ với web, ghim / đổi tên / xuất & chia sẻ / xóa (giữ lâu hoặc vuốt).
+- **Tài khoản**: đăng nhập / đăng ký (Keychain), quên mật khẩu bằng mã Gmail, ảnh đại diện, thông báo, nhập key Pro, nâng cấp Pro & nạp ví (đơn hàng, QR, link), nạp thẻ cào, Team One Bro (mời / xóa / rời), lịch sử coin, API key cá nhân, đổi mật khẩu / email, đăng xuất mọi thiết bị.
+- **Quản trị** (tài khoản admin): bảng điều khiển, người dùng (khóa, nâng gói, ví, cờ, xem hội thoại…), đơn thanh toán, thông báo, key dùng thử, giá & coin, gói, cổng thanh toán, AI chính, model AI, prompt theo model, key nhà cung cấp, API developer, team, cài đặt, nhật ký.
+- Khác Android: tìm web chỉ qua máy chủ (không có DuckDuckGo dự phòng từ điện thoại); chưa có hiển thị giờ từng tin nhắn.
 - Build: Actions → **Build IPA** (macOS runner, Xcode, XcodeGen) → artifact `GynixA.I-ipa` (`GynixAI-unsigned.ipa`, **chưa ký**; ký khi cài bằng Sideloadly / AltStore / TrollStore). Mỗi lần nâng cấp: tăng `MARKETING_VERSION` + `CURRENT_PROJECT_VERSION` trong `ios/project.yml` cùng với `versionName`/`versionCode` Android.
-- Swift **chưa được biên dịch thử** (môi trường dựng không có Xcode) — lần build đầu có thể báo lỗi nhỏ; gửi log lại để sửa.
+- Swift vẫn được biên dịch hoàn toàn trên GitHub (môi trường dựng không có Xcode): nếu build báo lỗi, gửi log lại để sửa.

@@ -50,6 +50,12 @@ enum Core {
     static func logout(_ base: String, _ user: String, _ token: String, _ all: Bool) -> JSON {
         take(gynix_logout(base, user, token, all ? 1 : 0))
     }
+    static func forgot(_ base: String, _ action: String, _ params: String) -> JSON {
+        take(gynix_forgot(base, action, params))
+    }
+    static func admin(_ base: String, _ user: String, _ token: String, _ action: String, _ params: String) -> JSON {
+        take(gynix_admin(base, user, token, action, params))
+    }
     static func user(_ base: String, _ user: String, _ token: String, _ action: String, _ params: String = "{}") -> JSON {
         take(gynix_user(base, user, token, action, params))
     }
@@ -78,3 +84,26 @@ enum Core {
         return take(gynix_chat_stream(base, user, token, model, messages, cb, ctx))
     }
 }
+
+extension String {
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
+extension Dictionary where Key == String, Value == Any {
+    /// Giống JSONObject.num bên Android: số nguyên có dấu phẩy ngăn cách, số lẻ 1 chữ số.
+    func num(_ k: String) -> String {
+        let v = d(k)
+        if v.truncatingRemainder(dividingBy: 1) == 0 { return fmtInt(Int64(v)) }
+        return String(format: "%.1f", v)
+    }
+}
+
+func fmtInt(_ v: Int64) -> String {
+    let f = NumberFormatter()
+    f.numberStyle = .decimal
+    f.groupingSeparator = ","
+    f.usesGroupingSeparator = true
+    return f.string(from: NSNumber(value: v)) ?? String(v)
+}
+
+func vnd(_ v: Double) -> String { fmtInt(Int64(v)) + "đ" }

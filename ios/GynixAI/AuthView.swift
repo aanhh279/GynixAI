@@ -8,6 +8,7 @@ struct AuthView: View {
     @State private var pass = ""
     @State private var confirm = ""
     @State private var agree = false
+    @State private var showForgot = false
 
     var body: some View {
         let p = vm.pal
@@ -32,6 +33,9 @@ struct AuthView: View {
                     }
                     .frame(maxWidth: .infinity).frame(height: 46).background(p.acc).foregroundColor(.white).clipShape(Capsule())
                 }.disabled(vm.busy)
+                if !registering {
+                    Button("Quên mật khẩu?") { showForgot = true }.font(.footnote).foregroundColor(p.acc)
+                }
                 Button(registering ? "Đã có tài khoản? Đăng nhập" : "Chưa có tài khoản? Đăng ký") {
                     registering.toggle(); vm.error = nil
                 }.font(.footnote).foregroundColor(p.tx2)
@@ -39,6 +43,7 @@ struct AuthView: View {
             }.padding(.horizontal, 24)
         }
         .background(p.bg.ignoresSafeArea())
+        .sheet(isPresented: $showForgot) { ForgotView(initial: user).environmentObject(vm) }
     }
 
     private func field(_ title: String, _ text: Binding<String>, secure: Bool, email: Bool = false) -> some View {

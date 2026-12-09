@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct RootView: View {
     @EnvironmentObject var vm: AppModel
@@ -15,40 +16,69 @@ struct RootView: View {
 }
 
 enum SheetKind: String, Identifiable {
-    case convs, profile, settings
+    case profile, settings, notifs, upgrade, admin
     var id: String { rawValue }
 }
 
+private let DOWNLOAD_URL = "https://gromapp.x10.mx/free/download"
+private let DISCORD_URL = "https://discord.gg/mM9Aj9FdNQ"
+
+/// Màn chat có sidebar trượt từ trái: bấm nút ☰ hoặc vuốt từ mép trái để mở, chạm nền tối / vuốt trái để đóng.
 struct MainView: View {
     @EnvironmentObject var vm: AppModel
     @State private var sheet: SheetKind?
+    @State private var sbOpen = false
+    @State private var drag: CGFloat = 0
+
+    private func setOpen(_ o: Bool) {
+        if o { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+        withAnimation(.easeOut(duration: 0.28)) { sbOpen = o; drag = 0 }
+    }
 
     var body: some View {
         let p = vm.pal
-        NavigationStack {
-            ChatView()
-                .navigationTitle("GynixA.I")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .navigationBarLeading) {
-                        Button { sheet = .convs } label: { Image(systemName: "line.3.horizontal") }
-                    }
-                    ToolbarItemGroup(placement: .navigationBarTrailing) {
-                        Button { vm.newChat() } label: { Image(systemName: "square.and.pencil") }
-                        Menu {
-                            Button("Hồ sơ") { sheet = .profile }
-                            Button("Cài đặt") { sheet = .settings }
-                            Button("Đăng xuất", role: .destructive) { vm.logout() }
-                        } label: { Image(systemName: "person.circle") }
-                    }
+        GeometryReader { geo in
+            let w = min(geo.size.width * 0.84, 330)
+            let offset: CGFloat = sbOpen ? min(0, drag) : (-w + max(0, drag))
+            let progress: Double = max(0, min(1, Double((w + offset) / w)))
+            ZStack(alignment: .leading) {
+                VStack(spacing: 0) {
+                    TopBar(openSidebar: { setOpen(true) }, openSheet: { sheet = $0 })
+                    ChatView()
                 }
+                .background(p.bg.ignoresSafeArea())
+                Color.black.opacity(0.55 * progress).ignoresSafeArea()
+                    .allowsHitTesting(progress > 0.01)
+                    .onTapGesture { setOpen(false) }
+                SidebarView(close: { setOpen(false) }, openSheet: { sheet = $0 })
+                    .frame(width: w)
+                    .offset(x: offset)
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 10)
+                    .onChanged { v in
+                        let dx = v.translation.width
+                        guard abs(dx) > abs(v.translation.height) else { return }
+                        if sbOpen { drag = min(0, dx) }
+                        else if v.startLocation.x < 30 { drag = max(0, dx) }
+                    }
+                    .onEnded { v in
+                        let dx = v.translation.width
+                        if sbOpen { setOpen(dx < -w * 0.25 ? false : true) }
+                        else if v.startLocation.x < 30 { setOpen(dx > w * 0.25) }
+                        else { drag = 0 }
+                    }
+            )
         }
         .tint(p.acc)
+        .onChange(of: vm.wantProfile) { w in if w { sheet = .profile; vm.wantProfile = false } }
         .sheet(item: $sheet) { k in
             Group {
                 switch k {
-                case .convs: ConvListView(close: { sheet = nil })
                 case .profile: ProfileView()
+                case .notifs: ProfileView(start: .notifs)
+                case .upgrade: ProfileView(start: .upgrade)
+                case .admin: ProfileView(start: .admin)
                 case .settings: SettingsView()
                 }
             }
@@ -58,91 +88,267 @@ struct MainView: View {
     }
 }
 
-struct ConvListView: View {
+/// Thanh trên: ☰ · tên đoạn chat · Nâng cấp (nếu chưa Pro) · 🔔
+struct TopBar: View {
     @EnvironmentObject var vm: AppModel
-    let close: () -> Void
+    let openSidebar: () -> Void
+    let openSheet: (SheetKind) -> Void
+
+    private var title: String {
+        if vm.messages.isEmpty && !vm.sending { return "GynixA.I Enhanced" }
+        return vm.convs.first(where: { $0.id == vm.currentId })?.title ?? "GynixA.I Enhanced"
+    }
 
     var body: some View {
         let p = vm.pal
-        NavigationStack {
-            List {
-                Button { vm.newChat(); close() } label: { Label("Đoạn chat mới", systemImage: "plus") }
-                    .listRowBackground(p.sf)
-                ForEach(vm.convs) { c in
-                    Button {
-                        close()
-                        Task { await vm.openConv(c.id) }
-                    } label: {
-                        HStack {
-                            if c.starred { Image(systemName: "star.fill").foregroundColor(p.acc).font(.caption) }
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(c.title).foregroundColor(p.tx).lineLimit(1)
-                                Text("\(c.count) tin nhắn").font(.caption).foregroundColor(p.tx3)
-                            }
-                            Spacer()
-                            if c.id == vm.currentId { Circle().fill(p.acc).frame(width: 8, height: 8) }
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button(action: openSidebar) { glass("line.3.horizontal") }
+                Text(title).font(.system(size: 14, weight: .semibold)).foregroundColor(p.tx).lineLimit(1)
+                Spacer(minLength: 4)
+                if !vm.isPro {
+                    Button { openSheet(.upgrade) } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "bolt.fill").font(.system(size: 11, weight: .bold))
+                            Text("Nâng cấp").font(.system(size: 12, weight: .bold))
                         }
+                        .foregroundColor(.white).padding(.horizontal, 12).frame(height: 34)
+                        .background(LinearGradient(colors: [p.acc, p.acc.opacity(0.7)], startPoint: .leading, endPoint: .trailing))
+                        .clipShape(Capsule())
                     }
-                    .listRowBackground(p.sf)
-                    .swipeActions {
-                        Button(role: .destructive) { vm.deleteConv(c) } label: { Label("Xóa", systemImage: "trash") }
+                }
+                Button { openSheet(.notifs) } label: {
+                    ZStack(alignment: .topTrailing) {
+                        glass("bell")
+                        if vm.unread > 0 { Circle().fill(K.danger).frame(width: 9, height: 9).overlay(Circle().stroke(p.sf, lineWidth: 1.5)).offset(x: -6, y: 6) }
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(p.bg)
-            .refreshable { await vm.loadConvs() }
-            .navigationTitle("Đoạn chat")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Xong", action: close) } }
+            .padding(.horizontal, 10).frame(height: 52)
+            Rectangle().fill(p.br).frame(height: 1)
+        }
+        .background(p.sf.ignoresSafeArea(edges: .top))
+    }
+
+    private func glass(_ icon: String) -> some View {
+        let p = vm.pal
+        return Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundColor(p.tx2)
+            .frame(width: 38, height: 38).background(p.sf2).clipShape(Circle())
+            .overlay(Circle().stroke(p.br, lineWidth: 1))
+    }
+}
+
+private enum SbRow: Identifiable {
+    case head(String)
+    case conv(Conv)
+    var id: String {
+        switch self {
+        case .head(let h): return "h:" + h
+        case .conv(let c): return c.id
         }
     }
 }
 
-struct ProfileView: View {
+/// Sidebar: Đoạn chat mới · tìm kiếm · lịch sử nhóm theo ngày · thẻ người dùng (menu Hồ sơ / Cài đặt / Admin / Đăng xuất).
+struct SidebarView: View {
     @EnvironmentObject var vm: AppModel
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    let close: () -> Void
+    let openSheet: (SheetKind) -> Void
+    @State private var query = ""
+    @State private var userMenu = false
+    @State private var ctx: Conv?
+    @State private var form: FormSpec?
+    @State private var conf: ConfirmSpec?
+    @State private var shareItem: ShareItem?
+
+    private var rows: [SbRow] {
+        let q = query.trimmed
+        let shown = q.isEmpty ? vm.convs : vm.convs.filter { $0.title.localizedCaseInsensitiveContains(q) }
+        let now = Date().timeIntervalSince1970 * 1000
+        let d = 86_400_000.0
+        let rest = shown.filter { !$0.starred }
+        let groups: [(String, [Conv])] = [
+            ("ĐÃ GHIM", shown.filter { $0.starred }),
+            ("HÔM NAY", rest.filter { now - $0.ts < d }),
+            ("HÔM QUA", rest.filter { now - $0.ts >= d && now - $0.ts < 2 * d }),
+            ("TRƯỚC ĐÓ", rest.filter { now - $0.ts >= 2 * d })
+        ]
+        var out: [SbRow] = []
+        for g in groups where !g.1.isEmpty {
+            out.append(.head(g.0))
+            for c in g.1 { out.append(.conv(c)) }
+        }
+        return out
+    }
 
     var body: some View {
         let p = vm.pal
-        let i = vm.info
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    Text(String(vm.username.prefix(1)).uppercased()).font(.system(size: 36, weight: .bold)).foregroundColor(.white)
-                        .frame(width: 84, height: 84).background(p.acc).clipShape(Circle())
-                    Text(vm.username).font(.title2.bold()).foregroundColor(p.tx)
-                    Text(vm.isPro ? "Gói Pro" : "Gói Miễn phí").font(.footnote.bold())
-                        .padding(.horizontal, 12).padding(.vertical, 5).background(vm.isPro ? p.acc : p.sf3).foregroundColor(vm.isPro ? .white : p.tx2).clipShape(Capsule())
-                    if let i = i, !i.s("email").isEmpty { Text(i.s("email")).font(.footnote).foregroundColor(p.tx3) }
-                    if let i = i, vm.isPro, i["days_remaining"] != nil, !(i["days_remaining"] is NSNull) {
-                        Text("Còn \(Int(i.d("days_remaining"))) ngày (đến \(i.s("plan_expire_date")))").font(.footnote).foregroundColor(p.tx3)
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    PicView(src: SERVER + "/image/gromgpt.png", size: 34)
+                    Text("GynixA.I").font(.system(size: 17, weight: .bold)).foregroundColor(p.tx)
+                    Spacer()
+                }
+                .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 6)
+                .onTapGesture { vm.newChat(); close() }
+
+                Button { vm.newChat(); close() } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "plus").font(.system(size: 14, weight: .bold))
+                        Text("Đoạn chat mới").font(.system(size: 14, weight: .semibold))
                     }
-                    if let c = i?.o("coins") { coinsCard(c, p) }
-                    Button("Làm mới") { Task { await vm.refreshMe() } }.foregroundColor(p.acc)
-                    Button("Đăng xuất mọi thiết bị", role: .destructive) { dismiss(); vm.logout(all: true) }
-                }.padding(16)
+                    .foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 42)
+                    .background(LinearGradient(colors: [p.acc, p.acc.opacity(0.7)], startPoint: .leading, endPoint: .trailing))
+                    .clipShape(Capsule())
+                }
+                .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4)
+
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundColor(p.tx3)
+                    TextField("Tìm kiếm đoạn chat...", text: $query).font(.system(size: 13)).foregroundColor(p.tx)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(p.tx3) } }
+                }
+                .padding(.horizontal, 11).padding(.vertical, 9)
+                .background(p.sf2).clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.br, lineWidth: 1))
+                .padding(.horizontal, 12).padding(.vertical, 6)
+
+                Text("LỊCH SỬ TRÒ CHUYỆN").font(.system(size: 10.5, weight: .semibold)).tracking(1.8).foregroundColor(p.tx3)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 4)
+
+                list
+                    .refreshable { await vm.loadConvs() }
+
+                Rectangle().fill(p.br).frame(height: 1)
+                Button { withAnimation(.easeOut(duration: 0.15)) { userMenu.toggle() } } label: {
+                    HStack(spacing: 8) {
+                        AvatarView(name: vm.username, size: 36, src: vm.avatar)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(vm.username).font(.system(size: 13, weight: .semibold)).foregroundColor(p.tx).lineLimit(1)
+                            HStack(spacing: 4) {
+                                if vm.isAdmin { Tag("ADMIN", Color(hex: 0xFF6B35)) }
+                                if vm.isPro { Tag("PRO", K.warn) }
+                            }
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundColor(p.tx3)
+                    }
+                    .padding(.horizontal, 9).padding(.vertical, 8)
+                    .background(p.sf2).clipShape(RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(p.br, lineWidth: 1))
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
             }
-            .background(p.bg)
-            .navigationTitle("Hồ sơ").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Xong") { dismiss() } } }
+
+            if userMenu {
+                Color.clear.contentShape(Rectangle()).onTapGesture { userMenu = false }
+                VStack(spacing: 6) {
+                    menuItem("person.crop.circle", "Hồ sơ") { openSheet(.profile) }
+                    menuItem("gearshape", "Cài đặt") { openSheet(.settings) }
+                    if !vm.isPro { menuItem("star", "Nâng cấp Pro") { openSheet(.upgrade) } }
+                    menuItem("desktopcomputer", "Tải app Windows", tint: Color(hex: 0x5AA3E8)) { if let u = URL(string: DOWNLOAD_URL) { openURL(u) } }
+                    menuItem("bubble.left.and.bubble.right", "Discord") { if let u = URL(string: DISCORD_URL) { openURL(u) } }
+                    if vm.isAdmin { menuItem("shield", "Quản trị Admin", tint: Color(hex: 0xFF6B35)) { openSheet(.admin) } }
+                    menuItem("rectangle.portrait.and.arrow.right", "Đăng xuất", red: true) { vm.logout() }
+                }
+                .padding(6).background(p.sf).clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.br, lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.35), radius: 16)
+                .padding(.horizontal, 12).padding(.bottom, 74)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .frame(maxHeight: .infinity)
+        .background(p.bg.ignoresSafeArea())
+        .overlay(Rectangle().fill(p.br).frame(width: 1).ignoresSafeArea(), alignment: .trailing)
+        .shadow(color: Color.black.opacity(0.3), radius: 14)
+        .formSheet($form).confirm($conf)
+        .sheet(item: $shareItem) { s in ShareSheet(items: [s.text]) }
+        .confirmationDialog(ctx?.title ?? "", isPresented: Binding(get: { ctx != nil }, set: { if !$0 { ctx = nil } }), titleVisibility: .visible, presenting: ctx) { c in
+            Button("Đổi tên") {
+                form = FormSpec(title: "Đổi tên đoạn chat", fields: [FF("t", "Tên mới", c.title)], ok: "Lưu", run: { f in vm.renameConv(c, f["t"] ?? "") })
+            }
+            Button(c.starred ? "Bỏ ghim đoạn chat" : "Ghim đoạn chat") { vm.toggleStar(c) }
+            Button("Xuất / Export") { Task { if let t = await vm.exportText(c) { shareItem = ShareItem(text: t) } } }
+            Button("Xóa", role: .destructive) {
+                conf = ConfirmSpec(title: "Xóa cuộc trò chuyện?", message: c.title, ok: "Xóa", danger: true, run: { vm.deleteConv(c) })
+            }
+            Button("Hủy", role: .cancel) {}
         }
     }
 
-    private func coinsCard(_ c: JSON, _ p: Pal) -> some View {
-        let used = c.d("tokens_used"), limit = c.d("tokens_limit")
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("🪙 Coin").font(.headline).foregroundColor(p.tx)
-            if c.b("unlimited") {
-                Text("Không giới hạn").foregroundColor(.green)
-            } else {
-                ProgressView(value: limit > 0 ? min(1, used / limit) : 0).tint(p.acc)
-                Text(String(format: "Đã dùng %.1f / %.1f", used, limit)).font(.footnote).foregroundColor(p.tx2)
+    @ViewBuilder private var list: some View {
+        let p = vm.pal
+        let rs = rows
+        if rs.isEmpty {
+            VStack(spacing: 8) {
+                Spacer()
+                if vm.convsLoading {
+                    ProgressView().tint(p.acc)
+                    Text("Đang tải đoạn chat...").font(.footnote).foregroundColor(p.tx3)
+                    Text("Đồng bộ từ server").font(.caption).foregroundColor(p.tx3.opacity(0.6))
+                } else {
+                    Text(query.trimmed.isEmpty ? "Chưa có đoạn chat nào" : "Không tìm thấy").font(.footnote).foregroundColor(p.tx3)
+                }
+                Spacer()
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 1) {
+                    ForEach(rs) { r in
+                        switch r {
+                        case .head(let h):
+                            Text(h).font(.system(size: 11, weight: .semibold)).tracking(1.4).foregroundColor(p.tx3)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 18).padding(.top, 14).padding(.bottom, 4)
+                        case .conv(let c):
+                            convRow(c)
+                        }
+                    }
+                }.padding(.bottom, 8)
             }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(p.sf).clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.br, lineWidth: 1))
+    }
+
+    private func convRow(_ c: Conv) -> some View {
+        let p = vm.pal
+        let active = c.id == vm.currentId
+        return HStack(spacing: 7) {
+            if c.starred { Image(systemName: "pin.fill").font(.system(size: 11)).foregroundColor(K.warn) }
+            Text(c.title).font(.system(size: 15, weight: active ? .bold : .regular)).foregroundColor(active ? p.acc : p.tx).lineLimit(1)
+            Spacer(minLength: 0)
+            Button { ctx = c } label: {
+                Image(systemName: "ellipsis").font(.system(size: 14)).foregroundColor(p.tx3).frame(width: 36, height: 36)
+            }
+        }
+        .padding(.leading, 14).padding(.trailing, 4)
+        .background(active ? p.acc.opacity(0.12) : Color.clear)
+        .overlay(Rectangle().fill(active ? p.acc : Color.clear).frame(width: 3).padding(.vertical, 6), alignment: .leading)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 6)
+        .contentShape(Rectangle())
+        .onTapGesture { close(); Task { await vm.openConv(c.id) } }
+        .onLongPressGesture { ctx = c }
+    }
+
+    private func menuItem(_ icon: String, _ label: String, tint: Color? = nil, red: Bool = false, _ action: @escaping () -> Void) -> some View {
+        let p = vm.pal
+        let c: Color = red ? Color(hex: 0xFF6B6B) : (tint ?? p.tx2)
+        return Button {
+            userMenu = false; close(); action()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 15)).foregroundColor(c).frame(width: 22)
+                Text(label).font(.system(size: 14)).foregroundColor(c)
+                Spacer()
+            }
+            .padding(.horizontal, 14).padding(.vertical, 11)
+            .background(red ? Color(hex: 0xFF2D3D).opacity(0.08) : p.sf2)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(red ? Color(hex: 0xFF2D3D).opacity(0.3) : p.br, lineWidth: 1))
+        }
     }
 }
 
