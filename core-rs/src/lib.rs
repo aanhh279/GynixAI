@@ -420,7 +420,5 @@ pub extern "system" fn Java_app_gynix_core_RustCore_deleteSession(mut env: JNIEn
     reply(&mut env, || Client::new(&b)?.delete_session(&u, &t, &i))
 }
 
-pub mod ffi; // cầu nối C ABI cho iOS
-
 #[cfg(test)]
 mod tests;

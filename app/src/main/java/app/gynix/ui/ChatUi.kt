@@ -520,6 +520,7 @@ private fun Sidebar(vm: AppViewModel, width: Dp, close: () -> Unit) {
     val uri = LocalUriHandler.current
     var query by remember { mutableStateOf("") }
     var userMenu by remember { mutableStateOf(false) }
+    var confirmLogout by remember { mutableStateOf(false) }
     var ctxConv by remember { mutableStateOf<Conv?>(null) }
     // Mở sidebar mà chưa có ảnh đại diện (đăng nhập lỗi mạng / đổi ảnh từ web) → tải lại
     LaunchedEffect(Unit) { vm.refreshAvatar() }
@@ -635,9 +636,13 @@ private fun Sidebar(vm: AppViewModel, width: Dp, close: () -> Unit) {
                 MenuItem(GI.Monitor, "Tải app Windows", tint = Color(0xFF5AA3E8)) { go { uri.openUri(DOWNLOAD_URL) } }
                 MenuItem(GI.Chat, "Discord") { go { uri.openUri(DISCORD_URL) } }
                 if (vm.isAdmin) MenuItem(GI.Shield, "Quản trị Admin", tint = Color(0xFFFF6B35)) { go { vm.go("admin") } }
-                MenuItem(GI.Logout, "Đăng xuất", red = true) { go { vm.logout() } }
+                MenuItem(GI.Logout, "Đăng xuất", red = true) { userMenu = false; confirmLogout = true }   // hỏi xác nhận 1 lần rồi mới đăng xuất
             }
         }
+    }
+
+    if (confirmLogout) ConfirmDialog("Đăng xuất?", "Bạn có chắc muốn đăng xuất khỏi thiết bị này không?", "Đăng xuất", true, { confirmLogout = false }) {
+        confirmLogout = false; close(); vm.logout()
     }
 
     // ── menu ngữ cảnh đoạn chat (#ctx-menu) ──

@@ -111,7 +111,6 @@ fun ProfileScreen(vm: AppViewModel) {
         MenuRow("🔑", "API key của tôi", "Dùng GynixA.I trong ứng dụng của bạn") { vm.go("apikeys") }
         MenuRow("🔒", "Bảo mật", "Mật khẩu, email, thiết bị đăng nhập") { vm.go("security") }
         if (vm.isAdmin) MenuRow("🛠", "Quản trị hệ thống", "Người dùng, thanh toán, model, nhật ký") { vm.go("admin") }
-        GOutlined("Đăng xuất", Modifier.fillMaxWidth(), danger = true) { vm.logout() }
         Spacer(Modifier.height(16.dp))
     }
 

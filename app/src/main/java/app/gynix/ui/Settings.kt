@@ -96,7 +96,6 @@ fun SettingsScreen(vm: AppViewModel) {
                 "baomat" -> {
                     PageTitle("Bảo mật")
                     SRow("Mật khẩu", "Thay đổi mật khẩu đăng nhập.", onClick = { dlg = "pw" }) { Text("Đổi mật khẩu ›", color = Accent, fontSize = 12.sp) }
-                    SRow("Đăng xuất khỏi thiết bị này", onClick = { vm.logout() }) { Text("Đăng xuất", color = Danger, fontSize = 12.sp) }
                     SRow("Đăng xuất khỏi tất cả thiết bị", "Kết thúc mọi phiên đăng nhập trên tất cả thiết bị.", onClick = { dlg = "all" }) { Text("Đăng xuất tất cả", color = Danger, fontSize = 12.sp) }
                 }
                 "taikhoan" -> {
