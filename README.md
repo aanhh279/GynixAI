@@ -130,3 +130,16 @@ Tải các file trong `Website.zip` → `api/` lên máy chủ (`appboot.php`, `
 - Khác Android: tìm web chỉ qua máy chủ (không có DuckDuckGo dự phòng từ điện thoại); chưa có hiển thị giờ từng tin nhắn.
 - Build: Actions → **Build IPA** (macOS runner, Xcode, XcodeGen) → artifact `GynixA.I-ipa` (`GynixAI-unsigned.ipa`, **chưa ký**; ký khi cài bằng Sideloadly / AltStore / TrollStore). Mỗi lần nâng cấp: tăng `MARKETING_VERSION` + `CURRENT_PROJECT_VERSION` trong `ios/project.yml` cùng với `versionName`/`versionCode` Android.
 - Swift vẫn được biên dịch hoàn toàn trên GitHub (môi trường dựng không có Xcode): nếu build báo lỗi, gửi log lại để sửa.
+
+## Bản v3.18 — Android + iOS: quản lý phiên bản, khóa màn hình cập nhật
+- **Admin → Quản trị → 📦 Phiên bản ứng dụng** (cả Android lẫn iOS): chọn tab **iOS** hoặc **Android**, tải lên **IPA / APK** (chọn tệp trong máy) hoặc thêm **link App Store / TestFlight / itms-services** cho iOS. Tải lên theo từng mảnh 384 KB. Máy chủ tự đọc mã/tên/gói từ APK; bản có **mã phiên bản cao nhất** của từng nền tảng tự thành MỚI NHẤT. Bảng SQL `app_version_upload`, điểm kiểm tra chung `https://gromapp.x10.mx/app/update.php`.
+- **Người dùng**: có bản mới → app bị **khóa bằng màn hình cập nhật** (kiểm tra mỗi 30 giây khi đang mở + mỗi lần mở lại); **3 phút** sau không bấm thì app **tự cập nhật** (đếm ngược không reset khi tắt/mở lại).
+  - Android: tự tải APK (kiểm tra SHA-256) và mở trình cài đặt hệ thống (người dùng bấm "Cài đặt" một lần).
+  - iOS: tự mở link cập nhật (App Store / TestFlight / OTA) hoặc link tải IPA — iOS không cho app tự cài bản mới.
+  - **Tách nền tảng**: Android chỉ hỏi `platform=android` nên chỉ nhận APK; iOS chỉ hỏi `platform=ios` nên chỉ nhận bản iOS, và ngược lại.
+- iOS mới (đã có ở Android): **mở lại app vào đúng đoạn chat đang xem**; **cuộn tự do khi AI đang viết** (chạm kéo là dừng tự cuộn, có nút ↓ Xuống cuối); **màn quản trị hiện ngay dữ liệu cũ khi quay lại, cập nhật ngầm** (bộ nhớ đệm RAM, xóa khi đăng xuất).
+- Android: khóa ký cố định qua GitHub Secrets (xem `gynix_signing.zip` / `HUONG_DAN_KHOA_KY.txt`) — bắt buộc để cập nhật đè được; lần đầu đổi khóa phải gỡ app cũ.
+- Phiên bản: Android `3.18` (code 21) · iOS `3.18` (build 21). Mỗi lần phát hành nhớ tăng cả `app/build.gradle.kts` lẫn `ios/project.yml`; mã phải LỚN HƠN bản đang là mới nhất trên máy chủ.
+- **Server**: dùng gói `Website.zip` bản có `app/update.php`, `api/appver.php`, `api/adminapi.php` (không đổi so với lần trước).
+- Swift vẫn được biên dịch hoàn toàn trên GitHub (môi trường dựng không có Xcode): nếu **Build IPA** báo lỗi, gửi log lại để sửa.
+

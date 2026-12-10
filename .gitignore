@@ -5,3 +5,7 @@ local.properties
 app/src/main/jniLibs/
 .idea/
 *.apk
+
+# khóa ký — KHÔNG đưa lên git
+*.jks
+*.keystore

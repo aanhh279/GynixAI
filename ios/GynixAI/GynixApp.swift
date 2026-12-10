@@ -10,7 +10,11 @@ struct GynixApp: App {
             RootView()
                 .environmentObject(vm)
                 .preferredColorScheme(vm.pal.dark ? .dark : .light)
-                .onChange(of: phase) { p in if p == .active { vm.checkSession() } }
+                .onChange(of: phase) { p in
+                    vm.appActive = (p == .active)
+                    if p == .active { vm.checkSession(); Task { await vm.checkUpdate() } }
+                }
+                .task { await vm.activate() }
         }
     }
 }

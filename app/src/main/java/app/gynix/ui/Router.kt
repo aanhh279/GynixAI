@@ -23,6 +23,7 @@ fun Router(vm: AppViewModel) {
         "admin/trial" -> if (admin) AdminTrial(vm) else ChatScreen(vm)
         "admin/aimain" -> if (admin) AdminAiMain(vm) else ChatScreen(vm)
         "admin/models" -> if (admin) AdminModels(vm) else ChatScreen(vm)
+        "admin/versions" -> if (admin) AdminVersions(vm) else ChatScreen(vm)
         "admin/prompts" -> if (admin) AdminPrompts(vm) else ChatScreen(vm)
         "admin/provkeys" -> if (admin) AdminProvKeys(vm) else ChatScreen(vm)
         "admin/orders" -> if (admin) AdminOrders(vm) else ChatScreen(vm)

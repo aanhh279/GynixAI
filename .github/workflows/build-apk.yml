@@ -30,8 +30,29 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
 
+      - name: Chuẩn bị khóa ký cố định (nếu đã cài secrets)
+        env:
+          KS_B64: ${{ secrets.GYNIX_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/gynix.jks"
+            echo "GYNIX_KEYSTORE=$RUNNER_TEMP/gynix.jks" >> "$GITHUB_ENV"
+            echo "Đã nạp khóa ký cố định."
+          else
+            echo "::warning::Chưa có secret GYNIX_KEYSTORE_B64 — APK ký bằng khóa debug ngẫu nhiên nên KHÔNG cài đè / cập nhật tự động được bản đã cài."
+          fi
+
       - name: Build APK
+        env:
+          GYNIX_KS_PASS: ${{ secrets.GYNIX_KS_PASS }}
+          GYNIX_KEY_ALIAS: ${{ secrets.GYNIX_KEY_ALIAS }}
+          GYNIX_KEY_PASS: ${{ secrets.GYNIX_KEY_PASS }}
         run: gradle assembleDebug --no-daemon
+
+      - name: Hiện chữ ký APK (để kiểm tra giống nhau giữa các bản)
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs app/build/outputs/apk/debug/*.apk | grep -i "SHA-256" || true
 
       - uses: actions/upload-artifact@v4
         with:

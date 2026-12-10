@@ -6,7 +6,8 @@ struct RootView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            if vm.loggedIn { MainView() } else { AuthView() }
+            // có bản mới → KHÓA toàn bộ app bằng màn hình cập nhật (đăng nhập hay chưa đều bị khóa)
+            if let u = vm.update { UpdateLockView(info: u) } else if vm.loggedIn { MainView() } else { AuthView() }
             if let t = vm.toast {
                 Text(t).font(.footnote).foregroundColor(.white).padding(.horizontal, 14).padding(.vertical, 8)
                     .background(Color.black.opacity(0.85)).clipShape(Capsule()).padding(.bottom, 80)

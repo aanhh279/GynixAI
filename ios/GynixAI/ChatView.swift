@@ -8,6 +8,8 @@ private let TEXT_EXT: Set<String> = ["txt", "py", "js", "ts", "html", "css", "js
 
 struct ChatView: View {
     @EnvironmentObject var vm: AppModel
+    /// Tự cuộn theo chữ đang viết, NHƯNG dừng ngay khi người dùng chạm kéo để xem phần trên; kéo xuống cuối / bấm "↓ Xuống cuối" / gửi tin mới thì theo dõi lại.
+    @State private var follow = true
     private let chips = ["Giải thích một khái niệm lập trình", "Viết giúp tôi một đoạn code Python", "Tóm tắt một chủ đề cho tôi"]
 
     var body: some View {
@@ -31,11 +33,22 @@ struct ChatView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        Color.clear.frame(height: 1).id("bottom")
+                        Color.clear.frame(height: 1).id("bottom").onAppear { follow = true }
                     }.padding(12)
                 }
-                .onChange(of: vm.streamText) { _ in if vm.autoScroll { proxy.scrollTo("bottom") } }
-                .onChange(of: vm.messages.count) { _ in proxy.scrollTo("bottom") }
+                .simultaneousGesture(DragGesture(minimumDistance: 6).onChanged { _ in if vm.sending { follow = false } })
+                .onChange(of: vm.streamText) { _ in if vm.autoScroll && follow { proxy.scrollTo("bottom") } }
+                .onChange(of: vm.messages.count) { _ in if follow { proxy.scrollTo("bottom") } }
+                .onChange(of: vm.sending) { s in follow = true; if s { proxy.scrollTo("bottom") } }
+                .overlay(alignment: .bottom) {
+                    if !follow && vm.sending {
+                        Button { follow = true; proxy.scrollTo("bottom") } label: {
+                            Text("↓ Xuống cuối").font(.footnote.weight(.semibold)).foregroundColor(p.tx2)
+                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .background(p.sf).clipShape(Capsule()).overlay(Capsule().stroke(p.br, lineWidth: 1))
+                        }.padding(.bottom, 10)
+                    }
+                }
             }
             if vm.depleted { TokenWall() }
             InputBar()

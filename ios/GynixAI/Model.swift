@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 let SERVER = "https://gromapp.x10.mx"
 /// Phải trùng với GROM_CONT_MARK ở api/autocont.php (cùng giá trị bản Android).
@@ -129,7 +130,8 @@ final class AppModel: ObservableObject {
     @Published var model = ""
     @Published var convs: [Conv] = []
     @Published var messages: [Msg] = []
-    @Published var currentId = ""
+    /// Đoạn chat đang mở — lưu lại để mở app lần sau vào đúng đoạn đó (không rơi về màn chào).
+    @Published var currentId = "" { didSet { UserDefaults.standard.set(currentId, forKey: "curconv") } }
     @Published var sending = false
     @Published var streamText = ""
     @Published var draft = ""
@@ -151,6 +153,18 @@ final class AppModel: ObservableObject {
     @Published var themeKey: String { didSet { UserDefaults.standard.set(themeKey, forKey: "theme") } }
     @Published var ctxCount: Int { didSet { UserDefaults.standard.set(ctxCount, forKey: "ctx") } }
     @Published var autoScroll: Bool { didSet { UserDefaults.standard.set(autoScroll, forKey: "autoscroll") } }
+
+    // MARK: cập nhật ứng dụng / tải phiên bản lên
+    /// Có bản mới hơn → app bị KHÓA bằng màn hình cập nhật.
+    @Published var update: UpdateInfo?
+    @Published var updateDeadline = Date.distantFuture
+    @Published var updateOpened = false
+    @Published var updateMsg = ""
+    @Published var uploading = false
+    @Published var uploadProgress = 0.0
+    @Published var uploadStatus = ""
+    var appActive = false
+    private var updateAutoFor = 0
 
     private var token = ""
     private var reqId = 0
@@ -192,6 +206,14 @@ final class AppModel: ObservableObject {
         if !username.isEmpty && !token.isEmpty {
             loggedIn = true
             Task { await bootstrap() }
+        }
+        // kiểm tra phiên bản mới mỗi 30 giây khi app đang mở (và mỗi lần mở lại — xem GynixApp)
+        Task { [weak self] in
+            while !Task.isCancelled {
+                if let s = self, s.appActive { await s.checkUpdate() }
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                if self == nil { return }
+            }
         }
     }
 
@@ -244,6 +266,91 @@ final class AppModel: ObservableObject {
         run({ await self.adminApi(action, params) }, onOk: ok)
     }
 
+    // MARK: cập nhật ứng dụng
+    /// App vừa mở / vào foreground: bật vòng kiểm tra phiên bản và kiểm tra ngay.
+    func activate() async {
+        appActive = true
+        await checkUpdate()
+    }
+
+    /// Hỏi máy chủ có bản iOS mới không (app/update.php). Lỗi mạng → giữ nguyên trạng thái hiện tại.
+    func checkUpdate() async {
+        guard case .success(let info) = await Updater.check() else { return }
+        guard let r = info else { update = nil; updateOpened = false; return }      // không còn bản mới → mở khóa
+        if update?.code != r.code {
+            let d = UserDefaults.standard
+            if d.integer(forKey: "upd_seen_code") != r.code {
+                d.set(r.code, forKey: "upd_seen_code"); d.set(Date().timeIntervalSince1970, forKey: "upd_seen_at")
+            }
+            updateDeadline = Date(timeIntervalSince1970: d.double(forKey: "upd_seen_at") + UPDATE_GRACE)   // không reset khi tắt/mở lại app
+            updateOpened = false; updateMsg = ""
+        }
+        update = r
+    }
+
+    /// Mở link cập nhật: link cửa hàng nếu có, không thì link tải IPA.
+    func openUpdate() {
+        guard let u = update else { return }
+        let target = u.storeUrl.isEmpty ? u.url : u.storeUrl
+        guard let url = URL(string: target) else { return }
+        UIApplication.shared.open(url)
+        updateOpened = true
+        updateMsg = u.storeUrl.isEmpty
+            ? "Đã mở link tải. Tải tệp IPA về rồi cài bằng Sideloadly / AltStore / TrollStore, sau đó mở lại app."
+            : "Đã mở trang cập nhật. Cài xong bản mới hãy mở lại app."
+    }
+
+    /// Hết giờ đếm ngược: tự mở trang cập nhật (mỗi phiên bản chỉ tự kích hoạt 1 lần; sau đó người dùng bấm nút).
+    func autoUpdateIfDue() {
+        guard let u = update, updateAutoFor != u.code, Date() >= updateDeadline else { return }
+        updateAutoFor = u.code
+        openUpdate()
+    }
+
+    /// Admin: tải IPA/APK lên theo từng mảnh 384 KB (API app giới hạn kích thước mỗi yêu cầu); mỗi mảnh thử lại tối đa 3 lần.
+    func uploadVersion(_ fileURL: URL, platform: String, name: String, code: Int, notes: String, done: @escaping (Bool, String) -> Void) {
+        guard !uploading else { return }
+        uploading = true; uploadProgress = 0; uploadStatus = "Đang chuẩn bị…"
+        Task {
+            let scoped = fileURL.startAccessingSecurityScopedResource()
+            defer { if scoped { fileURL.stopAccessingSecurityScopedResource() } }
+            func fail(_ m: String) { uploading = false; done(false, m) }
+            let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            guard size > 0, let fh = try? FileHandle(forReadingFrom: fileURL) else { return fail("Không đọc được tệp.") }
+            defer { try? fh.close() }
+            let chunk = 384 * 1024
+            let chunks = (size + chunk - 1) / chunk
+            let b = await adminApi("app_upload_begin", ["platform": platform, "file_name": fileURL.lastPathComponent, "size": size, "chunks": chunks])
+            guard b.b("ok") else { return fail(b.s("message").isEmpty ? "Không bắt đầu được phiên tải lên." : b.s("message")) }
+            let id = b.s("id")
+            var idx = 0
+            while idx < chunks {
+                guard let data = try? fh.read(upToCount: chunk), !data.isEmpty else { return fail("Đọc tệp bị gián đoạn.") }
+                let b64 = data.base64EncodedString()
+                var sent = false
+                var tries = 0
+                while !sent && tries < 3 {
+                    tries += 1
+                    let r = await adminApi("app_upload_chunk", ["id": id, "index": idx, "data": b64])
+                    sent = r.b("ok")
+                    if !sent {
+                        uploadStatus = "Mảnh \(idx + 1)/\(chunks) lỗi, thử lại (\(tries)/3)…"
+                        try? await Task.sleep(nanoseconds: UInt64(1_200_000_000 * tries))
+                    }
+                }
+                if !sent { return fail("Tải lên bị gián đoạn. Hãy thử lại.") }
+                idx += 1
+                uploadProgress = Double(idx) / Double(chunks) * 0.97
+                uploadStatus = "Đã tải \(min(size, idx * chunk) / 1_048_576) MB / \(size / 1_048_576) MB"
+            }
+            uploadStatus = "Đang kiểm tra và lưu bản mới…"
+            let f = await adminApi("app_upload_finish", ["id": id, "version_name": name, "version_code": code, "notes": notes])
+            uploading = false; uploadProgress = 1
+            let msg = f.s("message")
+            done(f.b("ok"), msg.isEmpty ? (f.b("ok") ? "Đã tải lên." : "Không lưu được bản mới.") : msg)
+        }
+    }
+
     // MARK: đăng nhập
     func login(_ user: String, _ pass: String) {
         auth(user) { Core.login(SERVER, user.trimmed, pass) }
@@ -288,6 +395,7 @@ final class AppModel: ObservableObject {
         username = ""; token = ""; info = nil; team = nil; avatar = nil; unread = 0
         messages = []; convs = []; currentId = ""; streamText = ""; sending = false
         attachments = []; editingIndex = nil; editBackup = nil
+        RemoteCache.clear()
         loggedIn = false
     }
 
@@ -300,7 +408,15 @@ final class AppModel: ObservableObject {
         await refreshMe()
         await refreshModels()
         await loadConvs()
+        await restoreLastConv()
         await refreshExtras()
+    }
+
+    /// Mở lại app → vào đúng đoạn chat đang xem lần trước (nếu còn trên máy chủ).
+    private func restoreLastConv() async {
+        let saved = UserDefaults.standard.string(forKey: "curconv") ?? ""
+        guard messages.isEmpty, currentId.isEmpty, !saved.isEmpty, convs.contains(where: { $0.id == saved }) else { return }
+        await openConv(saved)
     }
 
     func refreshMe() async {

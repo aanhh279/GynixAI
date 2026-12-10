@@ -26,6 +26,14 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("web_search", false)
         set(v) { p.edit().putBoolean("web_search", v).apply() }
 
+    /** Phiên bản mới nhất mà màn hình khóa cập nhật đã thấy + thời điểm thấy lần đầu (đếm ngược 3 phút không bị reset khi mở lại app). */
+    var updSeenCode: Long
+        get() = p.getLong("upd_seen_code", 0L)
+        set(v) { p.edit().putLong("upd_seen_code", v).apply() }
+    var updSeenAt: Long
+        get() = p.getLong("upd_seen_at", 0L)
+        set(v) { p.edit().putLong("upd_seen_at", v).apply() }
+
     /** AI tự quyết có cần tìm web hay không (mặc định BẬT) — không cần bấm nút Web. */
     var autoWeb: Boolean
         get() = p.getBoolean("auto_web", true)

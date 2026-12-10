@@ -145,6 +145,7 @@ struct RouteView: View {
         case .adminTrial: AdminTrial()
         case .adminAiMain: AdminAiMain()
         case .adminModels: AdminModels()
+        case .adminVersions: AdminVersions()
         case .adminPrompts: AdminPrompts()
         case .adminProvKeys: AdminProvKeys()
         case .adminOrders: AdminOrders()

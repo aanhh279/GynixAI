@@ -10,11 +10,27 @@ android {
         applicationId = "app.gynix"
         minSdk = 26
         targetSdk = 34
-        versionCode = 20
-        versionName = "3.17"
+        versionCode = 21
+        versionName = "3.18"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
-    buildTypes { release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
+    // KHÓA KÝ CỐ ĐỊNH (bắt buộc để cập nhật đè được): CI giải mã keystore từ GitHub Secrets rồi truyền qua biến môi trường.
+    // Không có biến → vẫn build bằng khóa debug mặc định (mỗi lần build một khóa khác → KHÔNG cài đè được bản cũ).
+    signingConfigs {
+        create("gynix") {
+            val ks = System.getenv("GYNIX_KEYSTORE")
+            if (!ks.isNullOrEmpty() && file(ks).exists()) {
+                storeFile = file(ks)
+                storePassword = System.getenv("GYNIX_KS_PASS")
+                keyAlias = System.getenv("GYNIX_KEY_ALIAS").takeUnless { it.isNullOrEmpty() } ?: "gynix"
+                keyPassword = System.getenv("GYNIX_KEY_PASS").takeUnless { it.isNullOrEmpty() } ?: System.getenv("GYNIX_KS_PASS")
+            }
+        }
+    }
+    buildTypes {
+        debug { if (!System.getenv("GYNIX_KEYSTORE").isNullOrEmpty()) signingConfig = signingConfigs.getByName("gynix") }
+        release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }

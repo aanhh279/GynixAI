@@ -10,7 +10,7 @@ enum K {
 enum Route: Hashable {
     case notifs, apikeys, upgrade, coinlog, team, security
     case admin, adminUsers, adminUser(String), adminChat(String), adminNotifs, adminTrial, adminAiMain, adminModels
-    case adminPrompts, adminProvKeys, adminOrders, adminCoin, adminPlans, adminMethods, adminDev, adminTeams, adminSettings, adminAudit
+    case adminVersions, adminPrompts, adminProvKeys, adminOrders, adminCoin, adminPlans, adminMethods, adminDev, adminTeams, adminSettings, adminAudit
 }
 
 struct GCard<Content: View>: View {
@@ -153,17 +153,31 @@ struct AvatarView: View {
 
 typealias Reload = () -> Void
 
+/// Bộ nhớ đệm RAM cho các màn tải từ máy chủ (quản trị, thông báo...): quay lại màn cũ hiện NGAY dữ liệu đã có, cập nhật ngầm phía sau. Xóa khi đăng xuất.
+final class RemoteCacheStore: @unchecked Sendable {
+    private var d: [String: JSON] = [:]
+    private let l = NSLock()
+    func get(_ k: String) -> JSON? { l.lock(); defer { l.unlock() }; return d[k] }
+    func set(_ k: String, _ v: JSON) { l.lock(); d[k] = v; l.unlock() }
+    func clear() { l.lock(); d.removeAll(); l.unlock() }
+}
+let RemoteCache = RemoteCacheStore()
+
 struct Remote<Content: View>: View {
     @EnvironmentObject var vm: AppModel
     let key: String
+    /// Định danh vị trí gọi (file:dòng) → mỗi màn có ô nhớ đệm riêng mà không phải sửa nơi gọi.
+    let cid: String
     let call: () async -> JSON
     let content: (JSON, @escaping Reload) -> Content
     @State private var data: JSON?
     @State private var err: String?
     @State private var tick = 0
 
-    init(key: String = "", call: @escaping () async -> JSON, @ViewBuilder content: @escaping (JSON, @escaping Reload) -> Content) {
+    init(key: String = "", file: String = #fileID, line: Int = #line, call: @escaping () async -> JSON, @ViewBuilder content: @escaping (JSON, @escaping Reload) -> Content) {
         self.key = key; self.call = call; self.content = content
+        self.cid = file + ":" + String(line)
+        _data = State(initialValue: RemoteCache.get(file + ":" + String(line) + "|" + key))
     }
 
     var body: some View {
@@ -173,8 +187,10 @@ struct Remote<Content: View>: View {
             else { ProgressView().frame(maxWidth: .infinity).padding(24) }
         }
         .task(id: key + "#" + String(tick)) {
+            let ck = cid + "|" + key
+            if let c = RemoteCache.get(ck) { data = c }          // có dữ liệu cũ → hiện ngay, tải lại ngầm
             let r = await call()
-            if r.b("ok") { data = r; err = nil }
+            if r.b("ok") { data = r; err = nil; RemoteCache.set(ck, r) }
             else if data == nil { let m = r.s("message"); err = m.isEmpty ? "Không tải được dữ liệu" : m }
         }
     }

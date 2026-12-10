@@ -25,6 +25,7 @@ import app.gynix.ui.Br
 import app.gynix.ui.GynixTheme
 import app.gynix.ui.PanelHi
 import app.gynix.ui.Router
+import app.gynix.ui.UpdateLockScreen
 import app.gynix.ui.TextMain
 import app.gynix.ui.ThemeState
 import kotlinx.coroutines.delay
@@ -44,16 +45,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() { super.onResume(); vm.checkSession() }
+    override fun onStart() { super.onStart(); vm.appVisible = true }
+    override fun onResume() { super.onResume(); vm.checkSession(); vm.checkUpdateNow(); vm.resumeUpdateIfNeeded() }
     /** Rời app (nút thoát / chuyển app) → lưu đoạn chat đang xem để mở lại đúng đoạn đó. */
-    override fun onStop() { vm.persistNow(); super.onStop() }
+    override fun onStop() { vm.appVisible = false; vm.persistNow(); super.onStop() }
 }
 
 @Composable
 private fun Root(vm: AppViewModel) {
     BackHandler(vm.loggedIn && vm.stack.size > 1) { vm.back() }
     Box(Modifier.fillMaxSize()) {
-        if (vm.loggedIn) Router(vm) else AuthScreen(vm)
+        // có bản mới → KHÓA toàn bộ app bằng màn hình cập nhật (đăng nhập hay chưa đều bị khóa)
+        val upd = vm.update
+        if (upd != null) UpdateLockScreen(vm, upd) else if (vm.loggedIn) Router(vm) else AuthScreen(vm)
         vm.toast?.let { t ->
             LaunchedEffect(t) { delay(2600); vm.clearToast() }
             // .toast của web: nền sf2, viền br, bo 9, chữ 12.5

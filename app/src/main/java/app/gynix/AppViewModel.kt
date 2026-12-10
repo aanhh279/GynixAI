@@ -14,6 +14,9 @@ import app.gynix.core.RustCore
 import app.gynix.core.StreamListener
 import app.gynix.data.Prefs
 import app.gynix.data.SecureStore
+import app.gynix.data.InstallResult
+import app.gynix.data.UpdateInfo
+import app.gynix.data.Updater
 import app.gynix.data.WebSearch
 import app.gynix.ui.ScreenCache
 import app.gynix.ui.ThemeState
@@ -194,6 +197,138 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Lưu ngay trạng thái đoạn chat hiện tại (gọi khi app rời màn hình) để mở lại đúng đoạn chat đang xem. */
     fun persistNow() { if (loggedIn) saveLocal() }
+
+    // ───────────────────────── Cập nhật ứng dụng ─────────────────────────
+    /** Có bản mới hơn → app bị KHÓA bằng màn hình cập nhật; sau [UPDATE_GRACE_MS] không bấm thì tự tải + mở trình cài đặt. */
+    var update by mutableStateOf<UpdateInfo?>(null); private set
+    var updateDeadline by mutableLongStateOf(0L); private set          // epoch ms: hết hạn → tự cập nhật
+    var updateState by mutableStateOf("idle"); private set             // idle | downloading | ready | needperm | error
+    var updateProgress by mutableFloatStateOf(0f); private set
+    var updateMsg by mutableStateOf(""); private set
+    private var updateAutoFor = 0L                                      // mã phiên bản đã tự kích hoạt (mỗi bản chỉ tự chạy 1 lần/phiên)
+    @Volatile var appVisible = false
+
+    private fun currentCode(): Long = runCatching {
+        val a = getApplication<Application>()
+        androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(a.packageManager.getPackageInfo(a.packageName, 0))
+    }.getOrDefault(0L)
+
+    init { viewModelScope.launch { while (true) { if (appVisible) checkUpdate(); delay(30_000) } } }
+
+    /** Hỏi máy chủ có bản mới không (app/update.php). Lỗi mạng → giữ nguyên trạng thái hiện tại. */
+    suspend fun checkUpdate() {
+        val res = Updater.check(currentCode())
+        if (res.isFailure) return                       // lỗi mạng → giữ nguyên trạng thái hiện tại (không tự mở khóa)
+        val r = res.getOrNull()
+        if (r == null) {                                // máy chủ nói không còn bản mới (admin xóa / chưa có) → mở khóa
+            if (updateState != "downloading") { update = null; updateState = "idle" }
+            return
+        }
+        if (update?.code != r.code) {
+            val now = System.currentTimeMillis()
+            if (prefs.updSeenCode != r.code) { prefs.updSeenCode = r.code; prefs.updSeenAt = now }
+            updateDeadline = prefs.updSeenAt + UPDATE_GRACE_MS
+            updateState = "idle"; updateProgress = 0f; updateMsg = ""
+        }
+        update = r
+    }
+
+    fun checkUpdateNow() { viewModelScope.launch { checkUpdate() } }
+
+    /** Tải APK (hoặc mở link cửa hàng) rồi mở trình cài đặt. Gọi khi bấm "Cập nhật ngay" hoặc hết giờ đếm ngược. */
+    fun startUpdate() {
+        val info = update ?: return
+        if (updateState == "downloading") return
+        val app = getApplication<Application>()
+        if (info.url.isEmpty()) {
+            if (info.storeUrl.isNotEmpty()) runCatching { app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(info.storeUrl)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            return
+        }
+        viewModelScope.launch {
+            updateMsg = ""; updateState = "downloading"; updateProgress = 0f
+            val f = Updater.download(app, info) { updateProgress = it }
+            if (f == null) { updateState = "error"; updateMsg = "Tải bản cập nhật không thành công. Kiểm tra mạng rồi bấm thử lại."; return@launch }
+            installDownloaded(f)
+        }
+    }
+
+    private fun installDownloaded(f: java.io.File) {
+        when (Updater.install(getApplication(), f)) {
+            InstallResult.STARTED -> { updateState = "ready"; updateMsg = "Đã mở trình cài đặt — bấm \"Cài đặt\" để hoàn tất. Nếu bạn lỡ hủy, bấm nút bên dưới để mở lại." }
+            InstallResult.NEED_PERMISSION -> { updateState = "needperm"; updateMsg = "Hãy bật \"Cho phép từ nguồn này\" cho GynixA.I rồi quay lại — app sẽ tự tiếp tục cài." }
+            InstallResult.FAILED -> { updateState = "error"; updateMsg = "Không mở được trình cài đặt. Bấm thử lại." }
+        }
+    }
+
+    /** Hết giờ đếm ngược: tự cập nhật (mỗi phiên bản chỉ tự kích hoạt 1 lần; sau đó người dùng bấm nút). */
+    fun autoUpdateIfDue() {
+        val u = update ?: return
+        if (updateAutoFor == u.code || updateState != "idle") return
+        if (System.currentTimeMillis() >= updateDeadline) { updateAutoFor = u.code; startUpdate() }
+    }
+
+    /** Người dùng vừa bật quyền cài ứng dụng ngoài kho rồi quay lại → tự tiếp tục. */
+    fun resumeUpdateIfNeeded() {
+        if (updateState == "needperm" && getApplication<Application>().packageManager.canRequestPackageInstalls()) startUpdate()
+    }
+
+    // ───────────────────────── Admin: tải phiên bản lên ─────────────────────────
+    var uploading by mutableStateOf(false); private set
+    var uploadProgress by mutableFloatStateOf(0f); private set
+    var uploadStatus by mutableStateOf(""); private set
+
+    /** Tải APK/IPA lên máy chủ theo từng mảnh 384 KB (API app giới hạn kích thước mỗi yêu cầu); mỗi mảnh thử lại tối đa 3 lần. */
+    fun uploadVersion(uri: android.net.Uri, platform: String, versionName: String, versionCode: Int, notes: String, done: (Boolean, String) -> Unit) {
+        if (uploading) return
+        uploading = true; uploadProgress = 0f; uploadStatus = "Đang chuẩn bị…"
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            fun fail(msg: String) { uploading = false; done(false, msg) }
+            var fileName = "app.apk"; var size = -1L
+            runCatching {
+                app.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                    val ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME); val si = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                    if (c.moveToFirst()) { if (ni >= 0) fileName = c.getString(ni) ?: fileName; if (si >= 0) size = c.getLong(si) }
+                }
+            }
+            if (size <= 0) return@launch fail("Không đọc được kích thước tệp.")
+            val chunk = 384 * 1024
+            val chunks = ((size + chunk - 1) / chunk).toInt()
+            val begin = api.admin("app_upload_begin", jo("platform" to platform, "file_name" to fileName, "size" to size, "chunks" to chunks))
+            if (!begin.optBoolean("ok")) return@launch fail(begin.optString("message", "Không bắt đầu được phiên tải lên."))
+            val id = begin.optString("id")
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    app.contentResolver.openInputStream(uri)!!.use { ins ->
+                        val buf = ByteArray(chunk); var idx = 0
+                        while (idx < chunks) {
+                            var n = 0
+                            while (n < chunk) { val r = ins.read(buf, n, chunk - n); if (r <= 0) break; n += r }
+                            if (n <= 0) return@use false
+                            val b64 = android.util.Base64.encodeToString(buf, 0, n, android.util.Base64.NO_WRAP)
+                            var sent = false; var tries = 0
+                            while (!sent && tries < 3) {
+                                tries++
+                                val r = api.admin("app_upload_chunk", jo("id" to id, "index" to idx, "data" to b64))
+                                sent = r.optBoolean("ok")
+                                if (!sent) { uploadStatus = "Mảnh ${idx + 1}/$chunks lỗi, thử lại ($tries/3)…"; kotlinx.coroutines.delay(1200L * tries) }
+                            }
+                            if (!sent) return@use false
+                            idx++
+                            uploadProgress = idx.toFloat() / chunks * 0.97f
+                            uploadStatus = "Đã tải ${idx * chunk.toLong() / 1048576} MB / ${size / 1048576} MB"
+                        }
+                        true
+                    }
+                }.getOrDefault(false)
+            }
+            if (!ok) return@launch fail("Tải lên bị gián đoạn. Hãy thử lại.")
+            uploadStatus = "Đang kiểm tra và lưu bản mới…"
+            val fin = api.admin("app_upload_finish", jo("id" to id, "version_name" to versionName, "version_code" to versionCode, "notes" to notes))
+            uploading = false; uploadProgress = 1f
+            done(fin.optBoolean("ok"), fin.optString("message", if (fin.optBoolean("ok")) "Đã tải lên." else "Không lưu được bản mới."))
+        }
+    }
 
     private fun loadLocal(): List<Msg> = runCatching {
         val a = JSONArray(store.history)
@@ -666,3 +801,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
 /** Phải trùng với GROM_CONT_MARK ở api/autocont.php. */
 private const val CONT_MARK = "[[TIẾP TỤC]]"
+
+/** Sau khi phát hiện bản mới, người dùng có ngần này thời gian trước khi app TỰ cập nhật (3 phút). */
+const val UPDATE_GRACE_MS = 3 * 60 * 1000L

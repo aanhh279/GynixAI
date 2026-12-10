@@ -79,6 +79,7 @@ struct AdminHome: View {
                 MenuRow(icon: "💳", title: "Cổng thanh toán", sub: "Ngân hàng, ví điện tử, crypto, link", route: .adminMethods)
                 MenuRow(icon: "🧠", title: "AI chính", sub: "Model mặc định, key Gemini chính, gói Free / Pro", route: .adminAiMain)
                 MenuRow(icon: "🤖", title: "Model AI", sub: "Bật tắt, giá riêng, nhóm, alias, đồng bộ", route: .adminModels)
+                MenuRow(icon: "📦", title: "Phiên bản ứng dụng", sub: "Tải IPA/APK lên, ép người dùng cập nhật", route: .adminVersions)
                 MenuRow(icon: "📝", title: "Prompt theo model", sub: "Prompt riêng cho từng model, thay sys.txt", route: .adminPrompts)
                 MenuRow(icon: "🔐", title: "Key nhà cung cấp AI", route: .adminProvKeys)
                 MenuRow(icon: "🔌", title: "API Developer", sub: "Cài đặt và key của người dùng", route: .adminDev)
