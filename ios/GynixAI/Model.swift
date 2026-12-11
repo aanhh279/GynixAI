@@ -314,7 +314,7 @@ final class AppModel: ObservableObject {
         Task {
             let scoped = fileURL.startAccessingSecurityScopedResource()
             defer { if scoped { fileURL.stopAccessingSecurityScopedResource() } }
-            func fail(_ m: String) { uploading = false; done(false, m) }
+            @MainActor func fail(_ m: String) { uploading = false; done(false, m) }
             let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             guard size > 0, let fh = try? FileHandle(forReadingFrom: fileURL) else { return fail("Không đọc được tệp.") }
             defer { try? fh.close() }
