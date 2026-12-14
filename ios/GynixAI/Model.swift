@@ -142,6 +142,16 @@ final class AppModel: ObservableObject {
     @Published var convsLoading = false
     @Published var avatar: String?
     @Published var team: JSON?
+
+    // MARK: Code AI / GitHub workspace
+    @Published var codeAiConfigured = false
+    @Published var codeAiConnections: [JSON] = []
+    @Published var codeAiRepositories: [JSON] = []
+    @Published var codeAiTree: [JSON] = []
+    @Published var codeAiRuns: [JSON] = []
+    @Published var codeAiBusy = false
+    @Published var codeAiMessage = ""
+    var codeAiConnection: JSON? { codeAiConnections.first }
     @Published var adminTarget = ""
     /// Các màn khác (vd: hết coin) yêu cầu mở cửa sổ Hồ sơ.
     @Published var wantProfile = false
@@ -264,6 +274,93 @@ final class AppModel: ObservableObject {
     }
     func adm(_ action: String, _ params: JSON = [:], ok: @escaping (JSON) -> Void = { _ in }) {
         run({ await self.adminApi(action, params) }, onOk: ok)
+    }
+
+    // MARK: Code AI / GitHub
+    func refreshCodeAiStatus() async {
+        let r = await api("codeai_status")
+        if r.b("ok") {
+            codeAiConfigured = r.b("configured")
+            codeAiConnections = r.a("connections")
+            codeAiMessage = ""
+            if codeAiConnection != nil { await refreshCodeAiRepositories() }
+        } else {
+            codeAiMessage = r.s("message").isEmpty ? "Không tải được trạng thái GitHub." : r.s("message")
+        }
+    }
+
+    func startCodeAiGitHubInstall() async -> URL? {
+        codeAiBusy = true
+        let r = await api("codeai_install_start")
+        codeAiBusy = false
+        guard r.b("ok"), let url = URL(string: r.s("install_url")),
+              url.scheme == "https", url.host == "github.com", url.path.hasPrefix("/apps/") else {
+            codeAiMessage = r.s("message").isEmpty ? "GitHub App chưa được cấu hình trên máy chủ." : r.s("message")
+            return nil
+        }
+        return url
+    }
+
+    func refreshCodeAiRepositories() async {
+        guard let conn = codeAiConnection else { return }
+        codeAiBusy = true
+        let r = await api("codeai_repositories", ["connection_id": conn["id"] ?? 0])
+        codeAiBusy = false
+        if r.b("ok") { codeAiRepositories = r.a("repositories") }
+        else { codeAiMessage = r.s("message").isEmpty ? "Không tải được repository." : r.s("message") }
+    }
+
+    func selectCodeAiRepository(_ fullName: String) {
+        guard let conn = codeAiConnection else { return }
+        Task {
+            codeAiBusy = true
+            let r = await api("codeai_select_repo", [
+                "connection_id": conn["id"] ?? 0,
+                "repo_full_name": fullName
+            ])
+            codeAiBusy = false
+            if r.b("ok") {
+                codeAiMessage = "Đã chọn repository " + fullName
+                await refreshCodeAiStatus()
+            } else {
+                codeAiMessage = r.s("message").isEmpty ? "Không chọn được repository." : r.s("message")
+            }
+        }
+    }
+
+    func disconnectCodeAiGitHub() {
+        guard let conn = codeAiConnection else { return }
+        Task {
+            codeAiBusy = true
+            let r = await api("codeai_disconnect", ["connection_id": conn["id"] ?? 0])
+            codeAiBusy = false
+            if r.b("ok") {
+                codeAiConnections = []
+                codeAiRepositories = []
+                codeAiTree = []
+                codeAiMessage = r.s("message")
+            } else {
+                codeAiMessage = r.s("message").isEmpty ? "Không ngắt kết nối được." : r.s("message")
+            }
+        }
+    }
+
+    func refreshCodeAiTree() async {
+        guard let conn = codeAiConnection, !(conn.s("selected_repo_full_name").isEmpty) else { return }
+        codeAiBusy = true
+        let r = await api("codeai_tree", ["connection_id": conn["id"] ?? 0])
+        codeAiBusy = false
+        if r.b("ok") { codeAiTree = r.a("tree") }
+        else { codeAiMessage = r.s("message").isEmpty ? "Không tải được cây thư mục." : r.s("message") }
+    }
+
+    func refreshCodeAiRuns() async {
+        guard let conn = codeAiConnection, !(conn.s("selected_repo_full_name").isEmpty) else { return }
+        codeAiBusy = true
+        let r = await api("codeai_runs", ["connection_id": conn["id"] ?? 0])
+        codeAiBusy = false
+        if r.b("ok") { codeAiRuns = r.a("runs") }
+        else { codeAiMessage = r.s("message").isEmpty ? "Không tải được lịch sử Actions." : r.s("message") }
     }
 
     // MARK: cập nhật ứng dụng

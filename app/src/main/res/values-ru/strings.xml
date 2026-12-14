@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="code_ai">Code AI</string>
+    <string name="code_ai_subtitle">Агент программирования · GynixAI</string>
+    <string name="code_tab_overview">Обзор</string>
+    <string name="code_tab_files">Файлы</string>
+    <string name="code_tab_changes">Изменения</string>
+    <string name="code_tab_terminal">Терминал</string>
+    <string name="code_tab_tasks">Задачи</string>
+    <string name="code_tab_github">GitHub</string>
+    <string name="code_tab_settings">Настройки</string>
+    <string name="code_welcome">Добро пожаловать в Code AI</string>
+    <string name="code_intro">Опишите задачу. После подключения GitHub ИИ сможет анализировать репозиторий, предлагать изменения и запускать тесты.</string>
+    <string name="code_task_hint">Например: проанализируй проект и найди ошибки сборки…</string>
+    <string name="code_connect_prompt">Подключите GitHub, чтобы начать работу</string>
+    <string name="code_github_status">Не подключён</string>
+    <string name="code_github_detail">Необходимо настроить GitHub App и серверный брокер токенов.</string>
+    <string name="code_workspace_status">Проект не выбран</string>
+    <string name="code_workspace_detail">Репозитории появятся после предоставления доступа.</string>
+    <string name="code_tasks_status">Пока нет задач</string>
+    <string name="code_tasks_detail">Здесь будут отображаться анализ, изменения кода, тесты и сборки.</string>
+    <string name="code_github_connect_title">Подключить GitHub</string>
+    <string name="code_github_unconfigured">Не настроено</string>
+    <string name="code_github_security">Используйте GitHub App с ограниченными правами для выбранных репозиториев. Не вводите пароль или PAT в приложение.</string>
+    <string name="code_permissions_title">Минимальные разрешения</string>
+    <string name="code_permissions_detail">Metadata, Contents и Actions только при необходимости. Запись и запуск workflow требуют подтверждения.</string>
+    <string name="code_files_empty">Репозиторий не подключён. Файлы появятся после предоставления доступа GitHub.</string>
+    <string name="code_changes_empty">Изменения ИИ будут показаны в виде diff для проверки перед commit.</string>
+    <string name="code_terminal_empty">GitHub Actions предоставляет журналы сборки. Интерактивный терминал требует отдельной интеграции Codespaces.</string>
+    <string name="code_settings_empty">Настройки модели, подтверждений действий, сборки и подключённых плагинов.</string>
+    <string name="code_plugin_title">Плагины</string>
+    <string name="code_plugin_empty">Плагины не подключены. MCP-серверы управляются отдельно от обычного чата.</string>
+    <string name="code_sidebar_caption">Рабочая среда · Файлы · Сборка · GitHub</string>
+    <string name="code_tab_plugins">Плагины</string>
+</resources>

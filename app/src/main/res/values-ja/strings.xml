@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="code_ai">Code AI</string>
+    <string name="code_ai_subtitle">コーディングエージェント · GynixAI</string>
+    <string name="code_tab_overview">概要</string>
+    <string name="code_tab_files">ファイル</string>
+    <string name="code_tab_changes">変更</string>
+    <string name="code_tab_terminal">ターミナル</string>
+    <string name="code_tab_tasks">タスク</string>
+    <string name="code_tab_github">GitHub</string>
+    <string name="code_tab_settings">設定</string>
+    <string name="code_welcome">Code AI へようこそ</string>
+    <string name="code_intro">開発タスクを入力してください。GitHub 接続後、AI がリポジトリを分析し、変更を提案してテストを実行できます。</string>
+    <string name="code_task_hint">例：プロジェクトを分析してビルドエラーを探す…</string>
+    <string name="code_connect_prompt">GitHub を接続してタスクを開始</string>
+    <string name="code_github_status">未接続</string>
+    <string name="code_github_detail">GitHub App とサーバー側トークンブローカーの設定が必要です。</string>
+    <string name="code_workspace_status">プロジェクト未選択</string>
+    <string name="code_workspace_detail">アクセス許可後にリポジトリが表示されます。</string>
+    <string name="code_tasks_status">タスクはありません</string>
+    <string name="code_tasks_detail">分析、コード変更、テスト、ビルドのタスクがここに表示されます。</string>
+    <string name="code_github_connect_title">GitHub 接続</string>
+    <string name="code_github_unconfigured">未設定</string>
+    <string name="code_github_security">リポジトリ単位の権限を持つ GitHub App を使用してください。アプリにパスワードや PAT を入力しないでください。</string>
+    <string name="code_permissions_title">予定している最小権限</string>
+    <string name="code_permissions_detail">必要な場合のみ Metadata、Contents、Actions を付与します。書き込みと workflow 実行には確認が必要です。</string>
+    <string name="code_files_empty">リポジトリが未接続です。GitHub のアクセス許可後にファイル一覧が表示されます。</string>
+    <string name="code_changes_empty">AI の変更は commit 前に確認できる diff として表示されます。</string>
+    <string name="code_terminal_empty">ビルドログは GitHub Actions が提供します。対話型ターミナルには別途 Codespaces の統合が必要です。</string>
+    <string name="code_settings_empty">モデル、操作の承認、ビルド環境、プラグイン接続を管理します。</string>
+    <string name="code_plugin_title">プラグイン</string>
+    <string name="code_plugin_empty">接続されたプラグインはありません。MCP サーバーは通常のチャットとは別に管理します。</string>
+    <string name="code_sidebar_caption">ワークスペース · ファイル · ビルド · GitHub</string>
+    <string name="code_tab_plugins">プラグイン</string>
+</resources>

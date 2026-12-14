@@ -1,5 +1,7 @@
 package app.gynix.ui
 
+import androidx.compose.ui.res.stringResource
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -557,6 +559,23 @@ private fun Sidebar(vm: AppViewModel, width: Dp, close: () -> Unit) {
                     Ico(GI.Plus, 16.dp, OnAccent, 2.5f); Spacer(Modifier.width(8.dp))
                     Text("Đoạn chat mới", color = OnAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
+            }
+            // Không gian Code AI tách biệt khỏi chat thông thường.
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(13.dp)).background(PanelHi)
+                    .border(1.dp, Br, RoundedCornerShape(13.dp))
+                    .clickable { close(); vm.go("codeai") }
+                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Ico(GI.Monitor, 17.dp, Accent)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(app.gynix.R.string.code_ai), color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(app.gynix.R.string.code_sidebar_caption), color = Muted, fontSize = 10.sp)
+                }
+                Text("›", color = Accent, fontSize = 21.sp)
             }
             // tìm kiếm
             Row(
