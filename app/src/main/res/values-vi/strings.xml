@@ -31,4 +31,5 @@
     <string name="code_plugin_title">Plugins</string>
     <string name="code_plugin_empty">Chưa có plugin. MCP server được quản lý riêng, không nằm trong chat thông thường.</string>
     <string name="code_sidebar_caption">Workspace · Files · Build · GitHub</string>
+    <string name="code_tab_plugins">Plugins</string>
 </resources>
