@@ -3,6 +3,7 @@ package app.gynix.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,7 +49,7 @@ fun CodeWorkspaceScreen(vm: AppViewModel) {
         }
         HorizontalDivider(color = Br)
         Row(
-            Modifier.fillMaxWidth().horizontalScrollCompat(),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             CodeTabs.forEach { tab ->
@@ -135,5 +136,3 @@ private fun EmptyWorkspacePanel(title: String, detail: String) {
     }
 }
 
-private fun Modifier.horizontalScrollCompat(): Modifier =
-    this.then(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
