@@ -31,4 +31,5 @@
     <string name="code_plugin_title">Плагины</string>
     <string name="code_plugin_empty">Плагины не подключены. MCP-серверы управляются отдельно от обычного чата.</string>
     <string name="code_sidebar_caption">Рабочая среда · Файлы · Сборка · GitHub</string>
+    <string name="code_tab_plugins">Плагины</string>
 </resources>
