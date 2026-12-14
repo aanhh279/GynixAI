@@ -33,7 +33,7 @@ import app.gynix.AppViewModel
 fun CodeWorkspaceScreen(vm: AppViewModel) {
     var selectedIndex by remember { mutableIntStateOf(0) }
     var task by remember { mutableStateOf("") }
-    val tabs = listOf(R.string.code_tab_overview, R.string.code_tab_files, R.string.code_tab_changes, R.string.code_tab_terminal, R.string.code_tab_tasks, R.string.code_tab_github, R.string.code_tab_settings).map { stringResource(it) }
+    val tabs = listOf(R.string.code_tab_overview, R.string.code_tab_files, R.string.code_tab_changes, R.string.code_tab_terminal, R.string.code_tab_tasks, R.string.code_tab_github, R.string.code_tab_plugins, R.string.code_tab_settings).map { stringResource(it) }
 
     Column(Modifier.fillMaxSize().background(Bg)) {
         Row(
@@ -109,6 +109,7 @@ fun CodeWorkspaceScreen(vm: AppViewModel) {
                     StatusCard(stringResource(R.string.code_github_connect_title), stringResource(R.string.code_github_unconfigured), stringResource(R.string.code_github_security))
                     StatusCard(stringResource(R.string.code_permissions_title), "Metadata · Contents · Actions", stringResource(R.string.code_permissions_detail))
                 }
+                6 -> EmptyWorkspacePanel(stringResource(R.string.code_plugin_title), stringResource(R.string.code_plugin_empty))
                 else -> EmptyWorkspacePanel(stringResource(R.string.code_tab_settings), stringResource(R.string.code_settings_empty))
             }
         }
