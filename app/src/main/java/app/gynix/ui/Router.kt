@@ -15,6 +15,7 @@ fun Router(vm: AppViewModel) {
         "coinlog" -> CoinLogScreen(vm)
         "team" -> TeamScreen(vm)
         "security" -> SecurityScreen(vm)
+        "codeai" -> CodeWorkspaceScreen(vm)
         "admin" -> if (admin) AdminHome(vm) else ChatScreen(vm)
         "admin/users" -> if (admin) AdminUsers(vm) else ChatScreen(vm)
         "admin/user" -> if (admin) AdminUserDetail(vm) else ChatScreen(vm)
