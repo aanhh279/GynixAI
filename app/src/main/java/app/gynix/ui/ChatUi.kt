@@ -558,6 +558,23 @@ private fun Sidebar(vm: AppViewModel, width: Dp, close: () -> Unit) {
                     Text("Đoạn chat mới", color = OnAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
+            // Không gian Code AI tách biệt khỏi chat thông thường.
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(13.dp)).background(PanelHi)
+                    .border(1.dp, Br, RoundedCornerShape(13.dp))
+                    .clickable { close(); vm.go("codeai") }
+                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Ico(GI.Monitor, 17.dp, Accent)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Code AI", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Workspace · Files · Build · GitHub", color = Muted, fontSize = 10.sp)
+                }
+                Text("›", color = Accent, fontSize = 21.sp)
+            }
             // tìm kiếm
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp)).background(Glass).border(1.dp, GlassBr, RoundedCornerShape(14.dp)).padding(horizontal = 11.dp, vertical = 8.dp),
