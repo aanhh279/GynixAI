@@ -112,6 +112,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var codeAiConnections by mutableStateOf(listOf<JSONObject>()); private set
     var codeAiRepositories by mutableStateOf(listOf<JSONObject>()); private set
     var codeAiTree by mutableStateOf(listOf<JSONObject>()); private set
+    var codeAiRuns by mutableStateOf(listOf<JSONObject>()); private set
     var codeAiBusy by mutableStateOf(false); private set
     var codeAiMessage by mutableStateOf(""); private set
     val codeAiConnection: JSONObject? get() = codeAiConnections.firstOrNull()
@@ -247,6 +248,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 codeAiMessage = r.optString("message", "Không chọn được repository.")
                 say(codeAiMessage)
             }
+        }
+    }
+
+    fun refreshCodeAiTree() {
+        val conn = codeAiConnection ?: return
+        if (conn.optString("selected_repo_full_name").isBlank()) return
+        viewModelScope.launch {
+            codeAiBusy = true
+            val r = api.user("codeai_tree", jo("connection_id" to conn.optLong("id")))
+            if (r.optBoolean("ok")) codeAiTree = r.optJSONArray("tree").objs()
+            else codeAiMessage = r.optString("message", "Không tải được cây thư mục.")
+            codeAiBusy = false
+        }
+    }
+
+    fun refreshCodeAiRuns() {
+        val conn = codeAiConnection ?: return
+        if (conn.optString("selected_repo_full_name").isBlank()) return
+        viewModelScope.launch {
+            codeAiBusy = true
+            val r = api.user("codeai_runs", jo("connection_id" to conn.optLong("id")))
+            if (r.optBoolean("ok")) codeAiRuns = r.optJSONArray("runs").objs()
+            else codeAiMessage = r.optString("message", "Không tải được lịch sử build.")
+            codeAiBusy = false
         }
     }
 
