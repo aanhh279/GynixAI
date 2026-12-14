@@ -61,7 +61,7 @@ struct CodeWorkspaceView: View {
             .navigationTitle("Code AI")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button("Đóng") { dismiss() }.foregroundColor(p.acc)
                 }
             }
@@ -69,14 +69,14 @@ struct CodeWorkspaceView: View {
         .tint(p.acc)
     }
 
-    private func panel<Content: View>(_ p: Palette, @ViewBuilder content: () -> Content) -> some View {
+    private func panel<Content: View>(_ p: Pal, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 11, content: content)
             .padding(16).frame(maxWidth: .infinity, alignment: .leading)
             .background(p.sf).clipShape(RoundedRectangle(cornerRadius: 17))
             .overlay(RoundedRectangle(cornerRadius: 17).stroke(p.br, lineWidth: 1))
     }
 
-    private func status(_ p: Palette, _ title: String, _ state: String, _ detail: String) -> some View {
+    private func status(_ p: Pal, _ title: String, _ state: String, _ detail: String) -> some View {
         panel(p) {
             Text(title).font(.system(size: 15, weight: .bold)).foregroundColor(p.tx)
             Text(state).font(.system(size: 12, weight: .bold)).foregroundColor(p.acc)
