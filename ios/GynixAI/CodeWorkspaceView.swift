@@ -102,7 +102,8 @@ struct CodeWorkspaceView: View {
             if vm.codeAiRepositories.isEmpty {
                 status(p, "Repositories", "Chưa tải danh sách", "Nhấn Tải repositories để xem những dự án đã cấp quyền.")
             }
-            ForEach(Array(vm.codeAiRepositories.enumerated()), id: \.offset) { _, repo in
+            ForEach(Array(vm.codeAiRepositories.enumerated()), id: \.offset) { entry in
+                let repo = entry.element
                 panel(p) {
                     Text(repo.s("full_name")).font(.system(size: 14, weight: .semibold)).foregroundColor(p.tx)
                     Text(repo.b("private") ? "Private repository" : "Public repository")
@@ -137,26 +138,27 @@ struct CodeWorkspaceView: View {
     }
 
     @ViewBuilder private func filesPanel(_ p: Pal) -> some View {
-        guard let conn = vm.codeAiConnection else {
-            status(p, "code_tab_files", "Chưa kết nối GitHub", "Kết nối GitHub và chọn repository để xem cây thư mục.")
-            return
-        }
-        let repoName = conn.s("selected_repo_full_name")
-        if repoName.isEmpty {
-            status(p, "code_tab_files", "Chưa chọn repository", "Mở tab GitHub để chọn dự án.")
-        } else {
-            status(p, "code_tab_files", repoName, "Nhánh: " + conn.s("default_branch"))
-            Button("Làm mới cây thư mục") { Task { await vm.refreshCodeAiTree() } }
-                .buttonStyle(.bordered).disabled(vm.codeAiBusy)
-            ForEach(Array(vm.codeAiTree.enumerated()), id: \.offset) { _, item in
-                HStack(spacing: 8) {
-                    Image(systemName: item.s("type") == "tree" ? "folder" : "doc.text")
-                        .foregroundColor(p.acc)
-                    Text(item.s("path")).font(.system(size: 12)).foregroundColor(p.tx2)
-                    Spacer()
+        if let conn = vm.codeAiConnection {
+            let repoName = conn.s("selected_repo_full_name")
+            if repoName.isEmpty {
+                status(p, "code_tab_files", "Chưa chọn repository", "Mở tab GitHub để chọn dự án.")
+            } else {
+                status(p, "code_tab_files", repoName, "Nhánh: " + conn.s("default_branch"))
+                Button("Làm mới cây thư mục") { Task { await vm.refreshCodeAiTree() } }
+                    .buttonStyle(.bordered).disabled(vm.codeAiBusy)
+                ForEach(Array(vm.codeAiTree.enumerated()), id: \.offset) { entry in
+                    let item = entry.element
+                    HStack(spacing: 8) {
+                        Image(systemName: item.s("type") == "tree" ? "folder" : "doc.text")
+                            .foregroundColor(p.acc)
+                        Text(item.s("path")).font(.system(size: 12)).foregroundColor(p.tx2)
+                        Spacer()
+                    }
+                    .padding(9).background(p.sf).clipShape(RoundedRectangle(cornerRadius: 9))
                 }
-                .padding(9).background(p.sf).clipShape(RoundedRectangle(cornerRadius: 9))
             }
+        } else {
+            status(p, "code_tab_files", "Chưa kết nối GitHub", "Kết nối GitHub và chọn repository để xem cây thư mục.")
         }
     }
 
@@ -164,7 +166,8 @@ struct CodeWorkspaceView: View {
         status(p, title, "GitHub Actions", "Lịch sử workflow gần đây của repository đã chọn.")
         Button("Làm mới lịch sử") { Task { await vm.refreshCodeAiRuns() } }
             .buttonStyle(.bordered).disabled(vm.codeAiBusy)
-        ForEach(Array(vm.codeAiRuns.enumerated()), id: \.offset) { _, run in
+        ForEach(Array(vm.codeAiRuns.enumerated()), id: \.offset) { entry in
+            let run = entry.element
             status(p, run.s("name"), run.s("status") + " / " + run.s("conclusion"), run.s("branch") + " · " + run.s("created_at"))
         }
     }
@@ -179,10 +182,8 @@ struct CodeWorkspaceView: View {
     private func status(_ p: Pal, _ title: String, _ state: String, _ detail: String) -> some View {
         panel(p) {
             Text(LocalizedStringKey(title)).font(.system(size: 15, weight: .bold)).foregroundColor(p.tx)
-            Text(state.hasPrefix("code_") ? LocalizedStringKey(state) : LocalizedStringKey(state))
-                .font(.system(size: 12, weight: .bold)).foregroundColor(p.acc)
-            Text(detail.hasPrefix("code_") ? LocalizedStringKey(detail) : LocalizedStringKey(detail))
-                .font(.system(size: 12)).foregroundColor(p.tx2)
+            Text(LocalizedStringKey(state)).font(.system(size: 12, weight: .bold)).foregroundColor(p.acc)
+            Text(LocalizedStringKey(detail)).font(.system(size: 12)).foregroundColor(p.tx2)
         }
     }
 }
