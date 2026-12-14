@@ -16,13 +16,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.gynix.AppViewModel
-
-private val CodeTabs = listOf("Tổng quan", "Files", "Changes", "Terminal", "Tasks", "GitHub", "Cài đặt")
 
 /**
  * Code AI workspace shell.
@@ -32,8 +31,9 @@ private val CodeTabs = listOf("Tổng quan", "Files", "Changes", "Terminal", "Ta
  */
 @Composable
 fun CodeWorkspaceScreen(vm: AppViewModel) {
-    var selected by remember { mutableStateOf("Tổng quan") }
+    var selectedIndex by remember { mutableIntStateOf(0) }
     var task by remember { mutableStateOf("") }
+    val tabs = listOf(R.string.code_tab_overview, R.string.code_tab_files, R.string.code_tab_changes, R.string.code_tab_terminal, R.string.code_tab_tasks, R.string.code_tab_github, R.string.code_tab_settings).map { stringResource(it) }
 
     Column(Modifier.fillMaxSize().background(Bg)) {
         Row(
@@ -42,18 +42,18 @@ fun CodeWorkspaceScreen(vm: AppViewModel) {
         ) {
             Text("‹", color = Accent, fontSize = 26.sp, modifier = Modifier.clickable { vm.back() }.padding(end = 12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Code AI", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("Coding Agent · GynixAI", color = Muted, fontSize = 11.sp)
+                Text(stringResource(R.string.code_ai), color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.code_ai_subtitle), color = Muted, fontSize = 11.sp)
             }
-            Text("GitHub: chưa kết nối", color = Muted, fontSize = 10.sp)
+            Text("GitHub: " + stringResource(R.string.code_github_status), color = Muted, fontSize = 10.sp)
         }
         HorizontalDivider(color = Br)
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            CodeTabs.forEach { tab ->
-                val active = selected == tab
+            tabs.forEachIndexed { index, tab ->
+                val active = selectedIndex == index
                 Text(
                     tab,
                     color = if (active) Color.White else Tx2,
@@ -61,7 +61,7 @@ fun CodeWorkspaceScreen(vm: AppViewModel) {
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     modifier = Modifier.padding(start = 5.dp, top = 9.dp, bottom = 9.dp)
                         .background(if (active) Accent else PanelHi, RoundedCornerShape(20.dp))
-                        .clickable { selected = tab }
+                        .clickable { selectedIndex = index }
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
@@ -71,12 +71,12 @@ fun CodeWorkspaceScreen(vm: AppViewModel) {
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            when (selected) {
-                "Tổng quan" -> {
+            when (selectedIndex) {
+                0 -> {
                     Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            Text("Chào mừng đến với Code AI", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text("Mô tả công việc lập trình. AI sẽ phân tích repository, đề xuất thay đổi và kiểm thử khi GitHub được kết nối.", color = Tx2, fontSize = 13.sp, lineHeight = 19.sp)
+                            Text(stringResource(R.string.code_welcome), color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.code_intro), color = Tx2, fontSize = 13.sp, lineHeight = 19.sp)
                             BasicTextField(
                                 value = task,
                                 onValueChange = { task = it },
@@ -84,32 +84,32 @@ fun CodeWorkspaceScreen(vm: AppViewModel) {
                                 textStyle = androidx.compose.ui.text.TextStyle(color = TextMain, fontSize = 13.sp),
                                 decorationBox = { inner ->
                                     Box {
-                                        if (task.isEmpty()) Text("Ví dụ: Phân tích dự án và tìm lỗi build…", color = Muted, fontSize = 13.sp)
+                                        if (task.isEmpty()) Text(stringResource(R.string.code_task_hint), color = Muted, fontSize = 13.sp)
                                         inner()
                                     }
                                 }
                             )
                             Text(
-                                "Kết nối GitHub để bắt đầu giao việc",
+                                stringResource(R.string.code_connect_prompt),
                                 color = Muted,
                                 fontSize = 12.sp,
                                 modifier = Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(10.dp)).padding(12.dp)
                             )
                         }
                     }
-                    StatusCard("GitHub", "Chưa kết nối", "Cần cấu hình GitHub App ở backend GynixAI.")
-                    StatusCard("Workspace", "Chưa chọn dự án", "Repository sẽ xuất hiện sau khi người dùng cấp quyền.")
-                    StatusCard("Tác vụ", "Chưa có tác vụ", "Build và terminal từ xa chưa được bật.")
+                    StatusCard(stringResource(R.string.code_github_connect_title), stringResource(R.string.code_github_status), stringResource(R.string.code_github_detail))
+                    StatusCard("Workspace", stringResource(R.string.code_workspace_status), stringResource(R.string.code_workspace_detail))
+                    StatusCard("Tasks", stringResource(R.string.code_tasks_status), stringResource(R.string.code_tasks_detail))
                 }
-                "Files" -> EmptyWorkspacePanel("Files", "Chưa có repository được kết nối. Sau khi cấp quyền GitHub, cây thư mục sẽ hiển thị tại đây.")
-                "Changes" -> EmptyWorkspacePanel("Changes", "Các thay đổi của AI sẽ được hiển thị dưới dạng diff để người dùng xem xét trước khi commit.")
-                "Terminal" -> EmptyWorkspacePanel("Terminal", "Terminal hiện chưa chạy. GitHub Actions sẽ cung cấp log build; terminal tương tác cần môi trường Codespaces riêng.")
-                "Tasks" -> EmptyWorkspacePanel("Tasks", "Danh sách tác vụ AI, kiểm thử và build sẽ hiển thị tại đây.")
-                "GitHub" -> {
-                    StatusCard("Kết nối GitHub", "Chưa cấu hình", "Cần đăng ký GitHub App, callback HTTPS và token broker phía máy chủ. Không nhập PAT hoặc mật khẩu GitHub vào ứng dụng.")
-                    StatusCard("Quyền tối thiểu dự kiến", "Metadata · Contents · Actions", "Chỉ cấp quyền trên repository người dùng chọn. Quyền ghi và chạy workflow phải được xác nhận riêng.")
+                1 -> EmptyWorkspacePanel(stringResource(R.string.code_tab_files), stringResource(R.string.code_files_empty))
+                2 -> EmptyWorkspacePanel(stringResource(R.string.code_tab_changes), stringResource(R.string.code_changes_empty))
+                3 -> EmptyWorkspacePanel(stringResource(R.string.code_tab_terminal), stringResource(R.string.code_terminal_empty))
+                4 -> EmptyWorkspacePanel(stringResource(R.string.code_tab_tasks), stringResource(R.string.code_tasks_detail))
+                5 -> {
+                    StatusCard(stringResource(R.string.code_github_connect_title), stringResource(R.string.code_github_unconfigured), stringResource(R.string.code_github_security))
+                    StatusCard(stringResource(R.string.code_permissions_title), "Metadata · Contents · Actions", stringResource(R.string.code_permissions_detail))
                 }
-                else -> EmptyWorkspacePanel("Cài đặt Code AI", "Quản lý model, quyền thao tác, môi trường build và kết nối Plugin sẽ được bổ sung sau.")
+                else -> EmptyWorkspacePanel(stringResource(R.string.code_tab_settings), stringResource(R.string.code_settings_empty))
             }
         }
     }
