@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +35,11 @@ fun CodeWorkspaceScreen(vm: AppViewModel) {
     var selectedIndex by remember { mutableIntStateOf(0) }
     var task by remember { mutableStateOf("") }
     val tabs = listOf(R.string.code_tab_overview, R.string.code_tab_files, R.string.code_tab_changes, R.string.code_tab_terminal, R.string.code_tab_tasks, R.string.code_tab_github, R.string.code_tab_plugins, R.string.code_tab_settings).map { stringResource(it) }
+    LaunchedEffect(Unit) { vm.refreshCodeAiStatus() }
+    LaunchedEffect(selectedIndex, vm.codeAiConnection?.optLong("id")) {
+        if (selectedIndex == 1) vm.refreshCodeAiTree()
+        if (selectedIndex == 3 || selectedIndex == 4) vm.refreshCodeAiRuns()
+    }
 
     Column(Modifier.fillMaxSize().background(Bg)) {
         Row(
@@ -45,7 +51,7 @@ fun CodeWorkspaceScreen(vm: AppViewModel) {
                 Text(stringResource(R.string.code_ai), color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(stringResource(R.string.code_ai_subtitle), color = Muted, fontSize = 11.sp)
             }
-            Text("GitHub: " + stringResource(R.string.code_github_status), color = Muted, fontSize = 10.sp)
+            Text(if (vm.codeAiConnection != null) "GitHub: @" + vm.codeAiConnection!!.optString("account_login") else "GitHub: " + stringResource(R.string.code_github_status), color = Muted, fontSize = 10.sp)
         }
         HorizontalDivider(color = Br)
         Row(
@@ -97,16 +103,71 @@ fun CodeWorkspaceScreen(vm: AppViewModel) {
                             )
                         }
                     }
-                    StatusCard(stringResource(R.string.code_github_connect_title), stringResource(R.string.code_github_status), stringResource(R.string.code_github_detail))
+                    StatusCard(stringResource(R.string.code_github_connect_title), if (vm.codeAiConnection != null) "@" + vm.codeAiConnection!!.optString("account_login") else stringResource(R.string.code_github_status), if (vm.codeAiConnection != null) "GitHub đã được liên kết với tài khoản GynixAI." else stringResource(R.string.code_github_detail))
                     StatusCard("Workspace", stringResource(R.string.code_workspace_status), stringResource(R.string.code_workspace_detail))
                     StatusCard("Tasks", stringResource(R.string.code_tasks_status), stringResource(R.string.code_tasks_detail))
                 }
-                1 -> EmptyWorkspacePanel(stringResource(R.string.code_tab_files), stringResource(R.string.code_files_empty))
+                1 -> {
+                    val conn = vm.codeAiConnection
+                    val repo = conn?.optString("selected_repo_full_name").orEmpty()
+                    if (conn == null) {
+                        EmptyWorkspacePanel(stringResource(R.string.code_tab_files), stringResource(R.string.code_files_empty))
+                    } else if (repo.isBlank()) {
+                        EmptyWorkspacePanel(stringResource(R.string.code_tab_files), "Hãy chọn repository trong tab GitHub trước.")
+                    } else {
+                        StatusCard("Repository", repo, "Nhánh mặc định: " + conn.optString("default_branch"))
+                        Button(onClick = { vm.refreshCodeAiTree() }, enabled = !vm.codeAiBusy) { Text("Làm mới cây thư mục") }
+                        if (vm.codeAiTree.isEmpty()) Text("Chưa có dữ liệu tệp hoặc repository đang trống.", color = Muted, fontSize = 12.sp)
+                        vm.codeAiTree.forEach { item ->
+                            Text(
+                                (if (item.optString("type") == "tree") "📁 " else "📄 ") + item.optString("path"),
+                                color = Tx2, fontSize = 12.sp,
+                                modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(9.dp)
+                            )
+                        }
+                    }
+                }
                 2 -> EmptyWorkspacePanel(stringResource(R.string.code_tab_changes), stringResource(R.string.code_changes_empty))
-                3 -> EmptyWorkspacePanel(stringResource(R.string.code_tab_terminal), stringResource(R.string.code_terminal_empty))
-                4 -> EmptyWorkspacePanel(stringResource(R.string.code_tab_tasks), stringResource(R.string.code_tasks_detail))
+                3 -> {
+                    EmptyWorkspacePanel(stringResource(R.string.code_tab_terminal), stringResource(R.string.code_terminal_empty))
+                    Button(onClick = { vm.refreshCodeAiRuns() }, enabled = !vm.codeAiBusy) { Text("Làm mới log Actions") }
+                    vm.codeAiRuns.forEach { run ->
+                        StatusCard(run.optString("name", "GitHub Actions"), run.optString("status") + " / " + run.optString("conclusion"), run.optString("branch") + " · " + run.optString("created_at"))
+                    }
+                }
+                4 -> {
+                    StatusCard(stringResource(R.string.code_tab_tasks), stringResource(R.string.code_tasks_status), "Tác vụ build được lấy từ GitHub Actions.")
+                    Button(onClick = { vm.refreshCodeAiRuns() }, enabled = !vm.codeAiBusy) { Text("Tải tác vụ gần đây") }
+                    vm.codeAiRuns.forEach { run ->
+                        StatusCard(run.optString("name", "Workflow"), run.optString("status") + " / " + run.optString("conclusion"), run.optString("branch") + " · " + run.optString("created_at"))
+                    }
+                }
                 5 -> {
-                    StatusCard(stringResource(R.string.code_github_connect_title), stringResource(R.string.code_github_unconfigured), stringResource(R.string.code_github_security))
+                    val conn = vm.codeAiConnection
+                    if (conn == null) {
+                        StatusCard(stringResource(R.string.code_github_connect_title), if (vm.codeAiConfigured) stringResource(R.string.code_github_status) else stringResource(R.string.code_github_unconfigured), if (vm.codeAiConfigured) "Mỗi người dùng kết nối tài khoản GitHub riêng và chọn repository cần cấp quyền." else stringResource(R.string.code_github_security))
+                        Button(onClick = { vm.connectCodeAiGitHub() }, enabled = vm.codeAiConfigured && !vm.codeAiBusy) {
+                            Text(if (vm.codeAiBusy) "Đang xử lý…" else "Kết nối GitHub")
+                        }
+                    } else {
+                        StatusCard("GitHub đã kết nối", "@" + conn.optString("account_login"), "Installation: " + conn.optString("account_type"))
+                        StatusCard("Repository đang chọn", conn.optString("selected_repo_full_name").ifBlank { "Chưa chọn repository" }, "Nhánh: " + conn.optString("default_branch"))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { vm.refreshCodeAiRepositories() }, enabled = !vm.codeAiBusy) { Text("Tải repositories") }
+                            Button(onClick = { vm.disconnectCodeAiGitHub() }, enabled = !vm.codeAiBusy) { Text("Ngắt kết nối") }
+                        }
+                        if (vm.codeAiRepositories.isEmpty()) Text("Chưa tải danh sách repository.", color = Muted, fontSize = 12.sp)
+                        vm.codeAiRepositories.forEach { repository ->
+                            Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(repository.optString("full_name"), color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Text(if (repository.optBoolean("private")) "Private repository" else "Public repository", color = Muted, fontSize = 11.sp)
+                                    Button(onClick = { vm.selectCodeAiRepository(repository.optString("full_name")) }, enabled = !vm.codeAiBusy) { Text("Chọn dự án") }
+                                }
+                            }
+                        }
+                    }
+                    if (vm.codeAiMessage.isNotBlank()) Text(vm.codeAiMessage, color = Muted, fontSize = 12.sp)
                     StatusCard(stringResource(R.string.code_permissions_title), "Metadata · Contents · Actions", stringResource(R.string.code_permissions_detail))
                 }
                 6 -> EmptyWorkspacePanel(stringResource(R.string.code_plugin_title), stringResource(R.string.code_plugin_empty))
