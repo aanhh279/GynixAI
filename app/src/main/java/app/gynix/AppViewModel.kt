@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 
 import android.app.Application
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
@@ -106,6 +107,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var showTime by mutableStateOf(prefs.showTime); private set
     var settingsTab by mutableStateOf("chung"); private set
 
+    // ── Code AI / GitHub workspace ──
+    var codeAiConfigured by mutableStateOf(false); private set
+    var codeAiConnections by mutableStateOf(listOf<JSONObject>()); private set
+    var codeAiRepositories by mutableStateOf(listOf<JSONObject>()); private set
+    var codeAiTree by mutableStateOf(listOf<JSONObject>()); private set
+    var codeAiBusy by mutableStateOf(false); private set
+    var codeAiMessage by mutableStateOf(""); private set
+    val codeAiConnection: JSONObject? get() = codeAiConnections.firstOrNull()
+
     // ── điều hướng (ngăn xếp tuyến) ──
     val stack = mutableStateListOf("chat")
     val route: String get() = stack.last()
@@ -165,6 +175,98 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissBan() { banned = null }
 
     fun say(msg: String) { if (msg.isNotBlank()) toast = msg }
+
+    fun refreshCodeAiStatus() {
+        if (!loggedIn || codeAiBusy) return
+        viewModelScope.launch {
+            codeAiBusy = true
+            val r = api.user("codeai_status")
+            if (r.optBoolean("ok")) {
+                codeAiConfigured = r.optBoolean("configured")
+                codeAiConnections = r.optJSONArray("connections").objs()
+                codeAiMessage = ""
+                if (codeAiConnection != null) refreshCodeAiRepositories()
+            } else {
+                codeAiMessage = r.optString("message", "Không tải được trạng thái GitHub.")
+            }
+            codeAiBusy = false
+        }
+    }
+
+    fun connectCodeAiGitHub() {
+        viewModelScope.launch {
+            codeAiBusy = true
+            val r = api.user("codeai_install_start")
+            codeAiBusy = false
+            if (!r.optBoolean("ok")) {
+                codeAiMessage = r.optString("message", "Không thể bắt đầu kết nối GitHub.")
+                say(codeAiMessage)
+                return@launch
+            }
+            val url = r.optString("install_url")
+            if (!url.startsWith("https://github.com/apps/")) {
+                codeAiMessage = "Máy chủ trả về địa chỉ GitHub không hợp lệ."
+                say(codeAiMessage)
+                return@launch
+            }
+            runCatching {
+                val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                getApplication<Application>().startActivity(intent)
+            }.onFailure {
+                codeAiMessage = "Không mở được trình duyệt để kết nối GitHub."
+                say(codeAiMessage)
+            }
+        }
+    }
+
+    fun refreshCodeAiRepositories() {
+        val conn = codeAiConnection ?: return
+        viewModelScope.launch {
+            codeAiBusy = true
+            val r = api.user("codeai_repositories", jo("connection_id" to conn.optLong("id")))
+            if (r.optBoolean("ok")) codeAiRepositories = r.optJSONArray("repositories").objs()
+            else codeAiMessage = r.optString("message", "Không tải được repository.")
+            codeAiBusy = false
+        }
+    }
+
+    fun selectCodeAiRepository(fullName: String) {
+        val conn = codeAiConnection ?: return
+        viewModelScope.launch {
+            codeAiBusy = true
+            val r = api.user("codeai_select_repo", jo(
+                "connection_id" to conn.optLong("id"),
+                "repo_full_name" to fullName
+            ))
+            codeAiBusy = false
+            if (r.optBoolean("ok")) {
+                codeAiMessage = "Đã chọn repository " + fullName
+                refreshCodeAiStatus()
+            } else {
+                codeAiMessage = r.optString("message", "Không chọn được repository.")
+                say(codeAiMessage)
+            }
+        }
+    }
+
+    fun disconnectCodeAiGitHub() {
+        val conn = codeAiConnection ?: return
+        viewModelScope.launch {
+            codeAiBusy = true
+            val r = api.user("codeai_disconnect", jo("connection_id" to conn.optLong("id")))
+            codeAiBusy = false
+            if (r.optBoolean("ok")) {
+                codeAiConnections = emptyList()
+                codeAiRepositories = emptyList()
+                codeAiTree = emptyList()
+                codeAiMessage = r.optString("message", "Đã ngắt kết nối.")
+            } else {
+                codeAiMessage = r.optString("message", "Không ngắt kết nối được.")
+                say(codeAiMessage)
+            }
+        }
+    }
     fun clearToast() { toast = null }
 
     /** Gọi 1 thao tác, báo kết quả bằng toast, rồi chạy onOk khi thành công. */
