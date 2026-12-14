@@ -31,4 +31,5 @@
     <string name="code_plugin_title">Plugins</string>
     <string name="code_plugin_empty">No plugins connected. MCP servers will be managed separately from normal chat.</string>
     <string name="code_sidebar_caption">Workspace · Files · Build · GitHub</string>
+    <string name="code_tab_plugins">Plugins</string>
 </resources>
