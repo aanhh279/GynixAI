@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.gynix.AppViewModel
+import app.gynix.R
 
 /**
  * Code AI workspace shell.
