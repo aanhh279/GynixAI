@@ -3,10 +3,13 @@ import SwiftUI
 struct CodeWorkspaceView: View {
     @EnvironmentObject var vm: AppModel
     @Environment(\.dismiss) private var dismiss
-    @State private var tab = "Tổng quan"
+    @State private var selected = "code_tab_overview"
     @State private var task = ""
 
-    private let tabs = ["Tổng quan", "Files", "Changes", "Terminal", "Tasks", "GitHub", "Plugins"]
+    private let tabs = [
+        "code_tab_overview", "code_tab_files", "code_tab_changes",
+        "code_tab_terminal", "code_tab_tasks", "code_tab_github", "code_tab_plugins"
+    ]
 
     var body: some View {
         let p = vm.pal
@@ -15,44 +18,44 @@ struct CodeWorkspaceView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            ForEach(tabs, id: \.self) { item in
-                                Button { tab = item } label: {
-                                    Text(item).font(.system(size: 12, weight: tab == item ? .bold : .medium))
-                                        .foregroundColor(tab == item ? .white : p.tx2)
+                            ForEach(tabs, id: \.self) { key in
+                                Button { selected = key } label: {
+                                    Text(LocalizedStringKey(key))
+                                        .font(.system(size: 12, weight: selected == key ? .bold : .medium))
+                                        .foregroundColor(selected == key ? .white : p.tx2)
                                         .padding(.horizontal, 13).padding(.vertical, 9)
-                                        .background(tab == item ? p.acc : p.sf2)
+                                        .background(selected == key ? p.acc : p.sf2)
                                         .clipShape(Capsule())
                                 }
                             }
                         }
                     }
 
-                    switch tab {
-                    case "Tổng quan":
+                    switch selected {
+                    case "code_tab_overview":
                         panel(p) {
-                            Text("Chào mừng đến với Code AI").font(.system(size: 21, weight: .bold)).foregroundColor(p.tx)
-                            Text("Mô tả công việc lập trình. Code AI sẽ phân tích repository, đề xuất thay đổi và kiểm thử sau khi GitHub được kết nối.")
-                                .font(.system(size: 13)).foregroundColor(p.tx2)
-                            TextField("Ví dụ: Phân tích dự án và tìm lỗi build…", text: $task, axis: .vertical)
+                            Text("code_welcome").font(.system(size: 21, weight: .bold)).foregroundColor(p.tx)
+                            Text("code_intro").font(.system(size: 13)).foregroundColor(p.tx2)
+                            TextField("code_task_hint", text: $task, axis: .vertical)
                                 .lineLimit(3...6).font(.system(size: 14)).padding(12)
                                 .background(p.bg).clipShape(RoundedRectangle(cornerRadius: 12))
-                            Text("Kết nối GitHub để bắt đầu giao việc").font(.system(size: 12, weight: .semibold)).foregroundColor(p.tx3)
+                            Text("code_connect_prompt").font(.system(size: 12, weight: .semibold)).foregroundColor(p.tx3)
                         }
-                        status(p, "GitHub", "Chưa kết nối", "Cần đăng ký GitHub App và cấu hình backend token broker.")
-                        status(p, "Workspace", "Chưa chọn dự án", "Repository được hiển thị sau khi người dùng cấp quyền.")
-                    case "GitHub":
-                        status(p, "Kết nối GitHub", "Chưa cấu hình", "Cần GitHub App, HTTPS callback và token broker phía máy chủ. Không nhập PAT hoặc mật khẩu GitHub vào ứng dụng.")
-                        status(p, "Quyền tối thiểu", "Metadata · Contents · Actions", "Chỉ cấp quyền trên repository người dùng chọn. Quyền ghi và chạy workflow cần xác nhận.")
-                    case "Plugins":
-                        status(p, "Plugin Manager", "Chưa có kết nối", "Khu vực quản lý MCP server và plugin sẽ tách biệt khỏi chat thông thường.")
-                    case "Files":
-                        status(p, "Files", "Chưa có repository", "Cây thư mục sẽ hiển thị sau khi kết nối GitHub.")
-                    case "Changes":
-                        status(p, "Changes", "Chưa có thay đổi", "Diff của AI sẽ được trình bày để người dùng xem xét trước khi commit.")
-                    case "Terminal":
-                        status(p, "Build Terminal", "Chưa chạy", "GitHub Actions cung cấp log theo từng job; terminal tương tác cần Codespaces.")
+                        status(p, "code_github_connect_title", "code_github_status", "code_github_detail")
+                        status(p, "code_workspace_title", "code_workspace_status", "code_workspace_detail")
+                    case "code_tab_github":
+                        status(p, "code_github_connect_title", "code_github_unconfigured", "code_github_security")
+                        status(p, "code_permissions_title", "code_permissions_value", "code_permissions_detail")
+                    case "code_tab_plugins":
+                        status(p, "code_plugin_title", "code_plugin_empty_state", "code_plugin_empty")
+                    case "code_tab_files":
+                        status(p, "code_tab_files", "code_empty_state", "code_files_empty")
+                    case "code_tab_changes":
+                        status(p, "code_tab_changes", "code_empty_state", "code_changes_empty")
+                    case "code_tab_terminal":
+                        status(p, "code_tab_terminal", "code_empty_state", "code_terminal_empty")
                     default:
-                        status(p, "Tasks", "Chưa có tác vụ", "Các tác vụ phân tích, sửa code, kiểm thử và build sẽ hiển thị tại đây.")
+                        status(p, "code_tab_tasks", "code_tasks_status", "code_tasks_detail")
                     }
                 }
                 .padding(16)
@@ -62,7 +65,7 @@ struct CodeWorkspaceView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Đóng") { dismiss() }.foregroundColor(p.acc)
+                    Button("Close") { dismiss() }.foregroundColor(p.acc)
                 }
             }
         }
@@ -78,9 +81,9 @@ struct CodeWorkspaceView: View {
 
     private func status(_ p: Pal, _ title: String, _ state: String, _ detail: String) -> some View {
         panel(p) {
-            Text(title).font(.system(size: 15, weight: .bold)).foregroundColor(p.tx)
-            Text(state).font(.system(size: 12, weight: .bold)).foregroundColor(p.acc)
-            Text(detail).font(.system(size: 12)).foregroundColor(p.tx2)
+            Text(LocalizedStringKey(title)).font(.system(size: 15, weight: .bold)).foregroundColor(p.tx)
+            Text(LocalizedStringKey(state)).font(.system(size: 12, weight: .bold)).foregroundColor(p.acc)
+            Text(LocalizedStringKey(detail)).font(.system(size: 12)).foregroundColor(p.tx2)
         }
     }
 }
