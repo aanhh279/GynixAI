@@ -1,5 +1,7 @@
 package app.gynix.ui
 
+import androidx.compose.ui.res.stringResource
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -570,8 +572,8 @@ private fun Sidebar(vm: AppViewModel, width: Dp, close: () -> Unit) {
                 Ico(GI.Monitor, 17.dp, Accent)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Code AI", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Workspace · Files · Build · GitHub", color = Muted, fontSize = 10.sp)
+                    Text(stringResource(app.gynix.R.string.code_ai), color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(app.gynix.R.string.code_sidebar_caption), color = Muted, fontSize = 10.sp)
                 }
                 Text("›", color = Accent, fontSize = 21.sp)
             }
