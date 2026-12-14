@@ -1,5 +1,8 @@
 package app.gynix
 
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
