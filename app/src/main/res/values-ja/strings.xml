@@ -31,4 +31,5 @@
     <string name="code_plugin_title">プラグイン</string>
     <string name="code_plugin_empty">接続されたプラグインはありません。MCP サーバーは通常のチャットとは別に管理します。</string>
     <string name="code_sidebar_caption">ワークスペース · ファイル · ビルド · GitHub</string>
+    <string name="code_tab_plugins">プラグイン</string>
 </resources>
