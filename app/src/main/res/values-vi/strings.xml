@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="code_ai">Code AI</string>
+    <string name="code_ai_subtitle">Coding Agent · GynixAI</string>
+    <string name="code_tab_overview">Tổng quan</string>
+    <string name="code_tab_files">Files</string>
+    <string name="code_tab_changes">Changes</string>
+    <string name="code_tab_terminal">Terminal</string>
+    <string name="code_tab_tasks">Tasks</string>
+    <string name="code_tab_github">GitHub</string>
+    <string name="code_tab_settings">Cài đặt</string>
+    <string name="code_welcome">Chào mừng đến với Code AI</string>
+    <string name="code_intro">Mô tả công việc lập trình. AI có thể phân tích repository, đề xuất thay đổi và chạy kiểm thử sau khi kết nối GitHub.</string>
+    <string name="code_task_hint">Ví dụ: Phân tích dự án và tìm lỗi build…</string>
+    <string name="code_connect_prompt">Kết nối GitHub để bắt đầu giao việc</string>
+    <string name="code_github_status">Chưa kết nối</string>
+    <string name="code_github_detail">Cần cấu hình GitHub App và token broker phía máy chủ.</string>
+    <string name="code_workspace_status">Chưa chọn dự án</string>
+    <string name="code_workspace_detail">Repository sẽ xuất hiện sau khi người dùng cấp quyền.</string>
+    <string name="code_tasks_status">Chưa có tác vụ</string>
+    <string name="code_tasks_detail">Tác vụ phân tích, sửa code, kiểm thử và build sẽ hiển thị tại đây.</string>
+    <string name="code_github_connect_title">Kết nối GitHub</string>
+    <string name="code_github_unconfigured">Chưa cấu hình</string>
+    <string name="code_github_security">Dùng GitHub App với quyền giới hạn theo repository. Không nhập mật khẩu GitHub hoặc PAT vào ứng dụng.</string>
+    <string name="code_permissions_title">Quyền tối thiểu dự kiến</string>
+    <string name="code_permissions_detail">Chỉ cấp Metadata, Contents và Actions khi cần. Quyền ghi và chạy workflow cần được xác nhận.</string>
+    <string name="code_files_empty">Chưa có repository. Cây thư mục sẽ xuất hiện sau khi cấp quyền GitHub.</string>
+    <string name="code_changes_empty">Thay đổi của AI sẽ hiển thị dưới dạng diff để người dùng xem trước khi commit.</string>
+    <string name="code_terminal_empty">GitHub Actions cung cấp log build. Terminal tương tác cần tích hợp Codespaces riêng.</string>
+    <string name="code_settings_empty">Quản lý model, quyền thao tác, môi trường build và kết nối plugin tại đây.</string>
+    <string name="code_plugin_title">Plugins</string>
+    <string name="code_plugin_empty">Chưa có plugin. MCP server được quản lý riêng, không nằm trong chat thông thường.</string>
+    <string name="code_sidebar_caption">Workspace · Files · Build · GitHub</string>
+</resources>
