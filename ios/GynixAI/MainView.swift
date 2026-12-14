@@ -17,7 +17,7 @@ struct RootView: View {
 }
 
 enum SheetKind: String, Identifiable {
-    case profile, settings, notifs, upgrade, admin
+    case profile, settings, notifs, upgrade, admin, codeai
     var id: String { rawValue }
 }
 
@@ -80,6 +80,7 @@ struct MainView: View {
                 case .notifs: RouteSheet(route: .notifs)
                 case .upgrade: RouteSheet(route: .upgrade)
                 case .admin: RouteSheet(route: .admin)
+                case .codeai: CodeWorkspaceView()
                 case .settings: SettingsView()
                 }
             }
@@ -220,6 +221,24 @@ struct SidebarView: View {
                     .clipShape(Capsule())
                 }
                 .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4)
+
+                Button { close(); openSheet(.codeai) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "chevron.left.forwardslash.chevron.right")
+                            .font(.system(size: 15, weight: .semibold)).foregroundColor(p.acc)
+                            .frame(width: 24)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Code AI").font(.system(size: 13, weight: .semibold)).foregroundColor(p.tx)
+                            Text("Workspace · Files · Build · GitHub").font(.system(size: 10)).foregroundColor(p.tx3)
+                        }
+                        Spacer()
+                        Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold)).foregroundColor(p.acc)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .background(p.sf2).clipShape(RoundedRectangle(cornerRadius: 13))
+                    .overlay(RoundedRectangle(cornerRadius: 13).stroke(p.br, lineWidth: 1))
+                }
+                .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 4)
 
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundColor(p.tx3)
